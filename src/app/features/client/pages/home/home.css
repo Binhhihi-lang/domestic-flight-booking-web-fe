@@ -539,6 +539,26 @@
   border-radius: 6px;
 }
 
+.partner__img {
+  width: 28px;
+  height: 28px;
+  object-fit: contain;
+  border-radius: 6px;
+  background: var(--color-surface);
+}
+
+.partner__code {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+  font-size: 10px;
+  font-weight: 700;
+}
+
 /* ---------- CTA ---------- */
 .cta {
   max-width: 1240px;

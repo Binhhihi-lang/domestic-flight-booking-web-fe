@@ -55,6 +55,7 @@
               <span class="mb-muted">
                 · {{ b.passenger_count ?? b.passengers?.length ?? 0 }} hành khách
               </span>
+              <span class="mb-muted">· Đặt lúc {{ formatDateTime(b.created_at) }}</span>
               @if (b.trip_type === 'ROUND_TRIP') {
                 <span class="mb-muted">· Khứ hồi</span>
               }
@@ -110,6 +111,17 @@
             </a>
             <div class="mb-actions">
               @if (b.status === 'PENDING_PAYMENT') {
+                @if (remainingLabel(b); as remaining) {
+                  <span class="mb-hold tabular">{{ remaining }}</span>
+                }
+                <button type="button" class="mb-link mb-link--btn" (click)="changeSeats(b)">
+                  <mat-icon aria-hidden="true">airline_seat_recline_normal</mat-icon>
+                  <span>Đổi ghế</span>
+                </button>
+                <button type="button" class="mb-link mb-link--btn" (click)="cancelPending(b)">
+                  <mat-icon aria-hidden="true">cancel</mat-icon>
+                  <span>Hủy đơn</span>
+                </button>
                 <a [routerLink]="['/booking/payment']" [queryParams]="{ bookingId: b.id }">
                   <app-app-button size="sm" variant="primary">Thanh toán ngay</app-app-button>
                 </a>

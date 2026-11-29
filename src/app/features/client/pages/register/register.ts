@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, effect, inject, signal } from '@angular/core';
 import {
   AbstractControl,
   FormBuilder,
@@ -8,6 +8,7 @@ import {
 } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { MatIconModule } from '@angular/material/icon';
+import { MatSnackBar } from '@angular/material/snack-bar';
 import { AuthService } from '@core/services/auth.service';
 import { AuthAside, AuthAsideStat } from '@shared/components/auth-aside/auth-aside';
 import { BrandLogo } from '@shared/components/brand-logo/brand-logo';
@@ -33,6 +34,7 @@ export class Register {
   private readonly fb = inject(FormBuilder);
   private readonly authService = inject(AuthService);
   private readonly router = inject(Router);
+  private readonly snackBar = inject(MatSnackBar);
 
   protected readonly loading = signal(false);
   protected readonly errorMessage = signal('');
@@ -58,14 +60,22 @@ export class Register {
     { validators: [passwordsMatchValidator] },
   );
 
-  protected showError(control: 'full_name' | 'email' | 'password'): boolean {
-    const c = this.form.controls[control];
+  protected showError(control: 'full_name' | 'email' | 'password'): boolean {    const c = this.form.controls[control];
     return c.touched && c.invalid;
   }
 
   protected showConfirmError(): boolean {
     const c = this.form.controls.confirmPassword;
     return c.touched && (c.invalid || this.form.hasError('passwordMismatch'));
+  }
+
+  constructor() {
+    effect(() => {
+      const message = this.errorMessage();
+      if (message) {
+        this.snackBar.open(message, 'Đóng', { duration: 4500 });
+      }
+    });
   }
 
   protected submit(): void {
@@ -86,6 +96,9 @@ export class Register {
     this.authService.register({ full_name, email, phone, password }).subscribe({
       next: () => {
         this.loading.set(false);
+        this.snackBar.open('Đăng ký thành công. Vui lòng đăng nhập.', 'Đóng', {
+          duration: 3500,
+        });
         this.router.navigate(['/login']);
       },
       error: (error: Error) => {

@@ -15,6 +15,7 @@ import { catchError, of } from 'rxjs';
 import { NotificationItem, NotificationType } from '@core/models/notification.model';
 import { AuthService } from '@core/services/auth.service';
 import { NotificationService } from '@core/services/notification.service';
+import { parseServerInstant } from '@core/utils/datetime';
 
 /**
  * Chuông thông báo & Dropdown danh sách thông báo gần nhất.
@@ -159,7 +160,7 @@ export class NotificationBell implements OnInit, OnDestroy {
     if (!isoDate) {
       return '';
     }
-    const createdMs = new Date(isoDate).getTime();
+    const createdMs = parseServerInstant(isoDate).getTime();
     if (Number.isNaN(createdMs)) {
       return '';
     }
@@ -180,6 +181,7 @@ export class NotificationBell implements OnInit, OnDestroy {
       return `${diffDay} ngày trước`;
     }
     return new Date(createdMs).toLocaleDateString('vi-VN', {
+      timeZone: 'Asia/Ho_Chi_Minh',
       day: '2-digit',
       month: '2-digit',
       year: 'numeric',

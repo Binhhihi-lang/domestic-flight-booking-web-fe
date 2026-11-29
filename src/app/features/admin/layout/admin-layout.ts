@@ -17,11 +17,13 @@ import {
 import { MatIconModule } from '@angular/material/icon';
 import { MatMenuModule } from '@angular/material/menu';
 import { MatTooltipModule } from '@angular/material/tooltip';
+import { MatDialog } from '@angular/material/dialog';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { filter } from 'rxjs';
+import { filter, firstValueFrom } from 'rxjs';
 import { AuthService } from '@core/services/auth.service';
 import { BrandLogo } from '@shared/components/brand-logo/brand-logo';
 import { NotificationBell } from '@shared/components/notification-bell/notification-bell';
+import { ConfirmDialog } from '@shared/components/confirm-dialog/confirm-dialog';
 
 interface NavItem {
   id: string;
@@ -63,6 +65,7 @@ export class AdminLayout implements AfterViewInit {
   protected readonly authService = inject(AuthService);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
+  private readonly dialog = inject(MatDialog);
 
   protected readonly sidebarOpen = signal(false);
   protected readonly supportOpen = signal(false);
@@ -247,7 +250,19 @@ export class AdminLayout implements AfterViewInit {
     this.router.navigate(['/']);
   }
 
-  protected logout(): void {
+  protected async logout(): Promise<void> {
+    const ref = this.dialog.open(ConfirmDialog, {
+      data: {
+        title: 'Đăng xuất?',
+        message: 'Bạn có chắc muốn đăng xuất khỏi khu vực quản trị?',
+        confirmText: 'Đăng xuất',
+        cancelText: 'Ở lại',
+      },
+    });
+    const confirmed = await firstValueFrom(ref.afterClosed());
+    if (!confirmed) {
+      return;
+    }
     this.authService.logout().subscribe({
       next: () => this.router.navigate(['/']),
       error: () => {

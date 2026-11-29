@@ -70,6 +70,9 @@
               <div class="seg__top">
                 <span class="seg__airline">
                   <span class="seg__leg-tag">{{ seg.segment_order === 1 ? 'Chặng đi' : 'Chặng về' }}</span>
+                  @if (seg.airline_logo_url) {
+                    <img class="seg__logo" [src]="seg.airline_logo_url" [alt]="seg.airline_name" />
+                  }
                   {{ seg.airline_name }} · <b>{{ seg.flight_number }}</b>
                 </span>
                 <span class="seg__fare">{{ seg.fare_class_name }} ({{ seatClassLabel(seg.seat_class) }})</span>
@@ -208,10 +211,6 @@
             </button>
           </form>
 
-          @if (voucherMessage()) {
-            <p class="voucher-msg" role="alert">{{ voucherMessage() }}</p>
-          }
-
           @if (voucherOptions().length > 0) {
             <div class="voucher-radios" role="radiogroup" aria-label="Danh sách voucher của bạn">
               @for (opt of voucherOptions(); track opt.userVoucher.id) {
@@ -321,10 +320,10 @@
             type="button"
             class="btn btn--primary btn--full"
             data-testid="btn-go-payment"
-            [disabled]="!agreedTerms()"
+            [disabled]="!agreedTerms() || holding()"
             (click)="proceedToPayment()"
           >
-            Tiếp tục thanh toán
+            {{ holding() ? 'Đang giữ chỗ…' : 'Giữ chỗ và thanh toán' }}
             <mat-icon>arrow_forward</mat-icon>
           </button>
         </section>

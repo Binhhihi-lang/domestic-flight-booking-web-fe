@@ -1,14 +1,27 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  OnDestroy,
+  computed,
+  inject,
+  signal,
+} from '@angular/core';
+import { Router, RouterLink } from '@angular/router';
+import { MatDialog } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
+import { MatSnackBar } from '@angular/material/snack-bar';
+import { firstValueFrom } from 'rxjs';
 import { BookingSegmentSummary, BookingStatus, BookingSummary } from '@core/models/booking.model';
 import { BookingFlowService } from '@core/services/booking-flow.service';
+import { ConfirmDialog } from '@shared/components/confirm-dialog/confirm-dialog';
+import { formatVnDateTime } from '@core/utils/datetime';
 import { EmptyState } from '@shared/components/empty-state/empty-state';
 import { AppButton } from '@shared/ui/app-button/app-button';
 import { SkeletonBlock } from '@shared/ui/skeleton-block/skeleton-block';
 import { BadgeTone, StatusBadge } from '@shared/ui/status-badge/status-badge';
 
 const moneyFmt = new Intl.NumberFormat('vi-VN');
+const perfNow = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 
 const STATUS_TABS: { key: BookingStatus | ''; label: string }[] = [
   { key: '', label: 'Tất cả' },
@@ -28,8 +41,11 @@ const STATUS_TABS: { key: BookingStatus | ''; label: string }[] = [
   templateUrl: './account-bookings.html',
   styleUrl: './account-bookings.css',
 })
-export class AccountBookings {
+export class AccountBookings implements OnDestroy {
   private readonly bookingFlow = inject(BookingFlowService);
+  private readonly router = inject(Router);
+  private readonly snackBar = inject(MatSnackBar);
+  private readonly dialog = inject(MatDialog);
 
   protected readonly tabs = STATUS_TABS;
   protected readonly activeStatus = signal<BookingStatus | ''>('');
@@ -57,6 +73,61 @@ export class AccountBookings {
 
   constructor() {
     this.load();
+    this.tickTimer = setInterval(() => this.nowTick.set(perfNow()), 1_000);
+  }
+
+  private tickTimer: ReturnType<typeof setInterval> | null = null;
+  private readonly nowTick = signal<number>(perfNow());
+  private loadedAt = perfNow();
+
+  ngOnDestroy(): void {
+    if (this.tickTimer !== null) {
+      clearInterval(this.tickTimer);
+      this.tickTimer = null;
+    }
+  }
+
+  /** Nhãn thời gian còn lại của đơn chờ thanh toán (tính từ số giây server trả về). */
+  protected remainingLabel(b: BookingSummary): string | null {
+    if (b.status !== 'PENDING_PAYMENT' || b.payment_expires_in_seconds == null) {
+      return null;
+    }
+    const elapsed = Math.floor((this.nowTick() - this.loadedAt) / 1000);    const left = Math.max(0, b.payment_expires_in_seconds - elapsed);
+    if (left <= 0) {
+      return 'Đã hết hạn giữ chỗ';
+    }
+    const mm = String(Math.floor(left / 60)).padStart(2, '0');
+    const ss = String(left % 60).padStart(2, '0');
+    return `Còn ${mm}:${ss} giữ chỗ`;
+  }
+
+  protected changeSeats(b: BookingSummary): void {
+    this.router.navigate(['/booking/seats'], { queryParams: { bookingId: b.id } });
+  }
+
+  protected async cancelPending(b: BookingSummary): Promise<void> {
+    const ref = this.dialog.open(ConfirmDialog, {
+      data: {
+        title: 'Hủy đơn chưa thanh toán?',
+        message: `Đơn ${b.order_code || 'DH-' + b.id} sẽ bị hủy và nhả ghế ngay.`,
+        confirmText: 'Hủy đơn',
+        tone: 'warn',
+        warningNote: 'Ghế đang giữ sẽ được trả lại cho khách khác. Bạn có thể đặt lại sau.',
+        hideSoftDeleteNote: true,
+      },
+    });
+    const confirmed = await firstValueFrom(ref.afterClosed());
+    if (!confirmed) {
+      return;
+    }
+    this.bookingFlow.cancelMyBooking(b.id, 'Khách hủy đơn chưa thanh toán').subscribe({
+      next: () => {
+        this.snackBar.open('Đã hủy đơn và nhả ghế.', 'Đóng', { duration: 3000 });
+        this.load();
+      },
+      error: (err: Error) =>
+        this.snackBar.open(err.message || 'Không hủy được đơn.', 'Đóng', { duration: 4000 }),
+    });
   }
 
   protected selectTab(status: BookingStatus | ''): void {
@@ -68,6 +139,8 @@ export class AccountBookings {
     this.bookingFlow.listMyBookings('').subscribe({
       next: (res) => {
         this.allBookings.set(res.data?.items ?? []);
+        this.loadedAt = perfNow();
+        this.nowTick.set(perfNow());
         this.loading.set(false);
       },
       error: () => this.loading.set(false),
@@ -100,8 +173,12 @@ export class AccountBookings {
     return d.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
   }
 
-  protected formatDate(iso: string): string {
-    const d = new Date(iso);
+  /** Hiển thị đầy đủ ngày + giờ đặt vé theo giờ Việt Nam. */
+  protected formatDateTime(iso: string): string {
+    return formatVnDateTime(iso);
+  }
+
+  protected formatDate(iso: string): string {    const d = new Date(iso);
     if (Number.isNaN(d.getTime())) {
       return iso;
     }

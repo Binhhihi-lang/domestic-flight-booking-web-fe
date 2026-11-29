@@ -47,13 +47,6 @@
           <a routerLink="/forgot-password">Quên mật khẩu?</a>
         </div>
 
-        @if (errorMessage()) {
-          <div class="auth__alert" role="alert">
-            <mat-icon>error</mat-icon>
-            <span>{{ errorMessage() }}</span>
-          </div>
-        }
-
         <button class="btn btn--primary btn--block" type="submit" [disabled]="loading()">
           @if (loading()) {
             <span class="spinner" aria-hidden="true"></span>

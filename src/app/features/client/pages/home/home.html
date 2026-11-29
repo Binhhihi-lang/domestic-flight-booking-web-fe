@@ -229,6 +229,26 @@
   <h2>Đối tác hàng không</h2>
   <p>Hợp tác với 5 hãng bay nội địa lớn nhất Việt Nam</p>
   <div class="partners">
+    @if (airlines().length > 0) {
+      @for (al of airlines(); track al.id) {
+        <a class="partner" routerLink="/airlines">
+          <span class="partner__lg" aria-hidden="true">
+            @if (al.logo_url && !brokenAirlineLogos().has(al.id)) {
+              <img
+                class="partner__img"
+                [src]="al.logo_url"
+                [alt]="al.airline_name"
+                (error)="markAirlineLogoBroken(al.id)"
+              />
+            } @else {
+              <span class="partner__code">{{ al.airline_code }}</span>
+            }
+          </span>
+          {{ al.airline_name }}
+        </a>
+      }
+    } @else {
+      <!-- Fallback khi API hãng chưa sẵn sàng: giữ bộ logo SVG nội bộ -->
     <a class="partner" routerLink="/airlines">
       <span class="partner__lg" aria-hidden="true">
         <svg viewBox="0 0 48 48">
@@ -295,6 +315,7 @@
       </span>
       Pacific Airlines
     </a>
+    }
   </div>
 </section>
 

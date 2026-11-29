@@ -8,6 +8,7 @@ import { BookingDetail, BookingStatus, ETicketItem } from '@core/models/booking.
 import { BookingFlowService } from '@core/services/booking-flow.service';
 import { CheckoutService } from '@core/services/checkout.service';
 import { QrCodeComponent } from '@shared/components/qr-code/qr-code';
+import { formatVnDateTime } from '@core/utils/datetime';
 import { AppAlert } from '@shared/ui/app-alert/app-alert';
 import { AppButton } from '@shared/ui/app-button/app-button';
 import { SkeletonBlock } from '@shared/ui/skeleton-block/skeleton-block';
@@ -39,6 +40,15 @@ const moneyFmt = new Intl.NumberFormat('vi-VN');
             Quay lại danh sách đặt chỗ
           </a>
           @if (booking(); as b) {
+            @if (b.status === 'PENDING_PAYMENT') {
+              <a [routerLink]="['/booking/seats']" [queryParams]="{ bookingId: b.id }" class="bd-back">
+                <mat-icon aria-hidden="true">airline_seat_recline_normal</mat-icon>
+                Đổi ghế
+              </a>
+              <a [routerLink]="['/booking/payment']" [queryParams]="{ bookingId: b.id }">
+                <app-app-button size="sm" variant="primary">Thanh toán ngay</app-app-button>
+              </a>
+            }
             @if (b.status !== 'CANCELLED' && b.status !== 'EXPIRED') {
               <app-app-button size="sm" variant="danger" (clicked)="openCancelModal()">
                 Hủy vé
@@ -66,6 +76,7 @@ const moneyFmt = new Intl.NumberFormat('vi-VN');
                   <div class="bd-muted">
                     Khách đặt: {{ b.customer_name }} · {{ b.customer_email }}
                     @if (b.customer_phone) { · {{ b.customer_phone }} }
+                    · Đặt lúc {{ formatDateTime(b.created_at) }}
                   </div>
                 </div>
                 <app-status-badge [tone]="statusTone(b.status)" [label]="statusLabel(b.status)" />
@@ -83,7 +94,12 @@ const moneyFmt = new Intl.NumberFormat('vi-VN');
               @for (seg of b.segments; track seg.id) {
                 <div class="bd-seg">
                   <div>
-                    <strong>{{ seg.segment_order === 1 ? 'Chặng đi' : 'Chặng về' }} · {{ seg.flight_number }} · {{ seg.airline_name }}</strong>
+                    <strong>
+                      @if (seg.airline_logo_url) {
+                        <img class="bd-logo" [src]="seg.airline_logo_url" [alt]="seg.airline_name" />
+                      }
+                      {{ seg.segment_order === 1 ? 'Chặng đi' : 'Chặng về' }} · {{ seg.flight_number }} · {{ seg.airline_name }}
+                    </strong>
                     <div>{{ seg.departure_airport_code }} → {{ seg.arrival_airport_code }}</div>
                     <div class="bd-muted">{{ seg.fare_class_name }} ({{ seatClassLabel(seg.seat_class) }})</div>
                   </div>
@@ -347,6 +363,15 @@ const moneyFmt = new Intl.NumberFormat('vi-VN');
       margin: var(--sp-xs) 0 0;
       font-size: var(--text-small);
       color: var(--color-ink-muted);
+    }
+    .bd-logo {
+      width: 20px;
+      height: 20px;
+      object-fit: contain;
+      border-radius: 4px;
+      background: var(--color-surface);
+      vertical-align: middle;
+      margin-right: 4px;
     }
     .bd-head__actions {
       display: flex;
@@ -894,5 +919,9 @@ export class BookingDetailPage {
     return Number.isNaN(d.getTime())
       ? iso.slice(0, 10)
       : d.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' });
+  }
+
+  protected formatDateTime(iso: string): string {
+    return formatVnDateTime(iso, { second: '2-digit' });
   }
 }

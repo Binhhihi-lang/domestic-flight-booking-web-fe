@@ -1,7 +1,10 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { MatIconModule } from '@angular/material/icon';
+import { MatDialog } from '@angular/material/dialog';
+import { firstValueFrom } from 'rxjs';
 import { AuthService } from '@core/services/auth.service';
+import { ConfirmDialog } from '@shared/components/confirm-dialog/confirm-dialog';
 
 interface AccountLink {
   path: string;
@@ -23,6 +26,7 @@ interface AccountLink {
 export class AccountLayout {
   protected readonly authService = inject(AuthService);
   private readonly router = inject(Router);
+  private readonly dialog = inject(MatDialog);
 
   protected readonly loggingOut = signal(false);
 
@@ -45,8 +49,20 @@ export class AccountLayout {
     return (first + last).toUpperCase();
   });
 
-  protected logout(): void {
+  protected async logout(): Promise<void> {
     if (this.loggingOut()) {
+      return;
+    }
+    const ref = this.dialog.open(ConfirmDialog, {
+      data: {
+        title: 'Đăng xuất?',
+        message: 'Bạn có chắc muốn đăng xuất khỏi tài khoản này?',
+        confirmText: 'Đăng xuất',
+        cancelText: 'Ở lại',
+      },
+    });
+    const confirmed = await firstValueFrom(ref.afterClosed());
+    if (!confirmed) {
       return;
     }
     this.loggingOut.set(true);

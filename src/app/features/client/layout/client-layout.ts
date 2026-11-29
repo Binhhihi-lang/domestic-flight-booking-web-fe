@@ -2,9 +2,12 @@ import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@a
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { MatIconModule } from '@angular/material/icon';
 import { MatMenuModule } from '@angular/material/menu';
+import { MatDialog } from '@angular/material/dialog';
+import { firstValueFrom } from 'rxjs';
 import { AuthService } from '@core/services/auth.service';
 import { BrandLogo } from '@shared/components/brand-logo/brand-logo';
 import { NotificationBell } from '@shared/components/notification-bell/notification-bell';
+import { ConfirmDialog } from '@shared/components/confirm-dialog/confirm-dialog';
 
 /**
  * Khung trang khách hàng — đồng bộ prototype `customer.html`:
@@ -29,6 +32,7 @@ import { NotificationBell } from '@shared/components/notification-bell/notificat
 export class ClientLayout {
   protected readonly authService = inject(AuthService);
   private readonly router = inject(Router);
+  private readonly dialog = inject(MatDialog);
 
   protected readonly menuOpen = signal(false);
 
@@ -44,7 +48,19 @@ export class ClientLayout {
     return (first + last).toUpperCase();
   });
 
-  protected logout(): void {
+  protected async logout(): Promise<void> {
+    const ref = this.dialog.open(ConfirmDialog, {
+      data: {
+        title: 'Đăng xuất?',
+        message: 'Bạn có chắc muốn đăng xuất khỏi tài khoản này?',
+        confirmText: 'Đăng xuất',
+        cancelText: 'Ở lại',
+      },
+    });
+    const confirmed = await firstValueFrom(ref.afterClosed());
+    if (!confirmed) {
+      return;
+    }
     this.authService.logout().subscribe({
       next: () => this.router.navigate(['/']),
       error: () => {
