@@ -23,6 +23,7 @@ export interface BookingSegmentDetail {
   flight_number: string;
   airline_code: string;
   airline_name: string;
+  airline_logo_url?: string | null;
   aircraft_code: string;
   aircraft_model: string;
   departure_airport_code: string;
@@ -60,6 +61,7 @@ export interface BookingPassengerDetail {
 export interface BookingSeatHoldDetail {
   id: number;
   booking_id: number;
+  flight_id?: number;
   flight_seat_id: number;
   seat_code: string;
   seat_type_name: string;
@@ -118,6 +120,8 @@ export interface BookingDetail {
   total_amount: number;
   currency: string;
   payment_expires_at: string;
+  /** Số giây còn lại do server tính — dùng cho đồng hồ đếm ngược, tránh lệch múi giờ. */
+  payment_expires_in_seconds?: number | null;
   cancelled_at: string | null;
   cancel_reason: string | null;
   created_at: string;
@@ -262,6 +266,8 @@ export interface BookingSummary {
   total_amount: number;
   currency: string;
   payment_expires_at: string;
+  /** Số giây còn lại do server tính — dùng cho đồng hồ đếm ngược, tránh lệch múi giờ. */
+  payment_expires_in_seconds?: number | null;
   cancelled_at: string | null;
   cancel_reason: string | null;
   created_at: string;

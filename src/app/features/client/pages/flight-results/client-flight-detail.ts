@@ -60,7 +60,16 @@ const CABIN_ORDER: SeatClass[] = ['ECONOMY', 'PREMIUM_ECONOMY', 'BUSINESS'];
           <header class="cfd-card cfd-hero">
             <div class="cfd-hero__top">
               <div class="cfd-al">
-                <span class="cfd-al__badge">{{ fl.airline.airline_code }}</span>
+                @if (fl.airline.logo_url && !logoBroken()) {
+                  <img
+                    class="cfd-al__logo"
+                    [src]="fl.airline.logo_url"
+                    [alt]="fl.airline.airline_name"
+                    (error)="logoBroken.set(true)"
+                  />
+                } @else {
+                  <span class="cfd-al__badge">{{ fl.airline.airline_code }}</span>
+                }
                 <div>
                   <h1>{{ fl.airline.airline_name }} · {{ fl.flight_number }}</h1>
                   <p class="cfd-muted">
@@ -287,6 +296,13 @@ const CABIN_ORDER: SeatClass[] = ['ECONOMY', 'PREMIUM_ECONOMY', 'BUSINESS'];
       place-items: center;
       font-weight: 700;
     }
+    .cfd-al__logo {
+      width: 44px;
+      height: 44px;
+      object-fit: contain;
+      border-radius: var(--radius);
+      background: var(--color-surface);
+    }
     .cfd-back {
       display: inline-flex;
       align-items: center;
@@ -507,6 +523,7 @@ export class ClientFlightDetail implements OnInit {
   protected readonly flightId = signal<number>(0);
   protected readonly flight = signal<PublicFlightSearchItem | null>(null);
   protected readonly seatMap = signal<FlightSeatMap | null>(null);
+  protected readonly logoBroken = signal(false);
   protected readonly backQueryParams = signal<Record<string, string | number | null>>({});
 
   protected readonly cabinGroups = computed(() => {

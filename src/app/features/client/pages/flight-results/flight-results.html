@@ -238,9 +238,19 @@
         <article class="fr fr-card">
           <div class="fr__top">
             <div class="fr__al">
-              <div class="fr__logo" [style.background]="airlineColor(f.airline.airline_code)">
-                {{ f.airline.airline_code }}
-              </div>
+              @if (f.airline.logo_url && !brokenLogos().has(f.airline.airline_code)) {
+                <div class="fr__logo fr__logo--img">
+                  <img
+                    [src]="f.airline.logo_url"
+                    [alt]="f.airline.airline_name"
+                    (error)="markLogoBroken(f.airline.airline_code)"
+                  />
+                </div>
+              } @else {
+                <div class="fr__logo" [style.background]="airlineColor(f.airline.airline_code)">
+                  {{ f.airline.airline_code }}
+                </div>
+              }
               <div class="fr__aln">
                 {{ f.airline.airline_name }}
                 <small>{{ f.flight_number }} · {{ f.aircraft.model }}</small>

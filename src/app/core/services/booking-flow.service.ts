@@ -346,8 +346,17 @@ export class BookingFlowService {
     );
   }
 
-  addBaggages(
+  /** Nhả một lượt giữ ghế (dùng khi khách đổi ghế hoặc hủy chọn). */
+  releaseSeatHold(
     bookingId: number,
+    seatHoldId: number,
+  ): Observable<ApiResponse<null>> {
+    return this.http.delete<ApiResponse<null>>(
+      `${this.baseUrl}/bookings/${bookingId}/seats/hold/${seatHoldId}`,
+    );
+  }
+
+  addBaggages(    bookingId: number,
     baggages: { passenger_id: number; baggage_option_id: number; quantity: number }[],
   ): Observable<ApiResponse<BookingDetail>> {
     return this.http.post<ApiResponse<BookingDetail>>(

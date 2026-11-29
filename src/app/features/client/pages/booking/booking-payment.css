@@ -466,6 +466,17 @@
 .summary__meta {
   font-size: var(--text-caption);
   color: var(--color-ink-muted);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.summary__logo {
+  width: 18px;
+  height: 18px;
+  object-fit: contain;
+  border-radius: 4px;
+  background: var(--color-surface);
 }
 
 .summary__pax {
@@ -589,4 +600,42 @@
   .pay {
     padding: var(--sp-lg) var(--sp-md) var(--sp-2xl);
   }
+}
+
+.pay__hold-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-sm);
+  margin-bottom: var(--sp-md);
+}
+
+.pay__hold-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: var(--sp-sm) var(--sp-md);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font-family: var(--font-body);
+  font-size: var(--text-small);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.pay__hold-btn mat-icon {
+  font-size: 18px;
+  width: 18px;
+  height: 18px;
+}
+
+.pay__hold-btn:hover:not(:disabled) {
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+}
+
+.pay__hold-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
 }

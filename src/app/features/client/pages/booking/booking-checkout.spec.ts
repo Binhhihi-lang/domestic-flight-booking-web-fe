@@ -207,6 +207,32 @@ describe('Luồng Checkout — Review, Payment & Confirmation (Cụm 5B)', () =>
     expect(el.textContent).toContain('VINAFLY VF882194');
   });
 
+  it('BookingPayment đếm ngược theo số giây server trả về — không lệch múi giờ', async () => {
+    // Server chạy UTC nên mốc giờ naive có thể "đã qua" theo giờ máy khách; số giây còn lại mới là chuẩn.
+    (checkoutServiceMock.getBookingDetail as unknown as { mockReturnValueOnce: (v: unknown) => void })
+      .mockReturnValueOnce(
+        of({
+          code: 1000,
+          message: 'OK',
+          data: {
+            ...mockBooking,
+            payment_expires_at: '2026-11-27T03:00:00',
+            payment_expires_in_seconds: 900,
+          },
+        }),
+      );
+
+    const fixture = TestBed.createComponent(BookingPayment);
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    const clock = (fixture.nativeElement as HTMLElement)
+      .querySelector('[data-testid="payment-countdown"]')
+      ?.textContent?.trim();
+    expect(clock).toMatch(/^1[45]:\d{2}$/);
+    expect(clock).not.toBe('00:00');
+  });
+
   it('BookingConfirmation hiển thị bố cục 2 cột với mã PNR, DH-1001, thẻ vé điện tử và Việc cần làm tiếp theo', async () => {
     const fixture = TestBed.createComponent(BookingConfirmation);
     fixture.detectChanges();

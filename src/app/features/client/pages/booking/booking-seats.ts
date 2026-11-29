@@ -1,10 +1,17 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
-import { Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { MatIconModule } from '@angular/material/icon';
 import { MatSnackBar } from '@angular/material/snack-bar';
+import { Observable, forkJoin } from 'rxjs';
+import { BookingDetail } from '@core/models/booking.model';
 import { FlightSeatEntry, FlightSeatMap } from '@core/models/flight.model';
 import { SeatClass } from '@core/models/fleet-news.model';
-import { BookingFlowService } from '@core/services/booking-flow.service';
+import {
+  BookingFlowService,
+  DraftPassenger,
+  FlightFareOption,
+  PublicFlightSearchItem,
+} from '@core/services/booking-flow.service';
 import { environment } from '@env/environment';
 import { AppAlert } from '@shared/ui/app-alert/app-alert';
 import { AppButton } from '@shared/ui/app-button/app-button';
@@ -308,7 +315,7 @@ interface CabinSeatTypeLegend {
             </div>
 
             <app-app-button variant="primary" (clicked)="goNext()">
-              Tiếp tục nhập hành khách →
+              {{ isEditMode() ? 'Lưu thay đổi ghế →' : 'Tiếp tục nhập hành khách →' }}
             </app-app-button>
           </aside>
         </div>
@@ -839,6 +846,7 @@ interface CabinSeatTypeLegend {
 export class BookingSeats {
   protected readonly bookingFlow = inject(BookingFlowService);
   private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
   private readonly snackBar = inject(MatSnackBar);
 
   protected readonly loading = signal(true);
@@ -847,6 +855,13 @@ export class BookingSeats {
   protected readonly seatMap = signal<FlightSeatMap | null>(null);
   protected readonly passengers = this.bookingFlow.draftPassengers;
   protected readonly activePaxId = signal<number>(this.passengers()[0]?.id ?? 1);
+
+  /** Đơn đang sửa ghế (khi mở lại từ trang xem lại/chi tiết đơn). */
+  protected readonly editBookingId = signal<number | null>(null);
+  protected readonly isEditMode = computed(() => this.editBookingId() !== null);
+  /** Ghế do chính đơn này đang giữ — vẫn được chọn lại để đổi. */
+  private readonly ownHeldSeatIds = signal<Set<number>>(new Set());
+  private readonly ownHolds = signal<BookingDetail['seat_holds']>([]);
 
   protected readonly hasReturnLeg = computed(
     () =>
@@ -955,6 +970,13 @@ export class BookingSeats {
   );
 
   constructor() {
+    const bookingIdParam = Number(this.route.snapshot.queryParamMap.get('bookingId') ?? 0);
+    if (Number.isFinite(bookingIdParam) && bookingIdParam > 0) {
+      // Luôn dựng lại từ đơn thật để id hành khách khớp DB (không dùng id nháp 1..n).
+      this.editBookingId.set(bookingIdParam);
+      this.loadBookingForEdit(bookingIdParam);
+      return;
+    }
     const firstNonInfant = this.passengers().find((p) => p.passenger_type !== 'INFANT');
     if (firstNonInfant) {
       this.activePaxId.set(firstNonInfant.id);
@@ -1007,8 +1029,147 @@ export class BookingSeats {
     return this.seatByKey().get(`${row}-${col}`) ?? null;
   }
 
+  /** Mở lại từ danh sách/chi tiết đơn: dựng lại lựa chọn chuyến + hành khách + ghế đang giữ. */
+  private loadBookingForEdit(bookingId: number): void {
+    this.loading.set(true);
+    this.bookingFlow.getMyBooking(bookingId).subscribe({
+      next: (res) => {
+        const b = res.data;
+        if (!b || b.segments.length === 0) {
+          this.error.set('Không tải được thông tin đơn đặt chỗ.');
+          this.loading.set(false);
+          return;
+        }
+        if (b.status !== 'PENDING_PAYMENT') {
+          // Chỉ đơn đang chờ thanh toán mới được đổi ghế.
+          this.router.navigate(['/account/bookings', b.id]);
+          return;
+        }
+        this.applyBookingToFlow(b);
+        const firstNonInfant = this.passengers().find((p) => p.passenger_type !== 'INFANT');
+        if (firstNonInfant) {
+          this.activePaxId.set(firstNonInfant.id);
+        }
+        this.loadSeatMap(this.bookingFlow.selectedFlight()!.id);
+      },
+      error: (err: Error) => {
+        this.error.set(err.message || 'Không tải được thông tin đơn đặt chỗ.');
+        this.loading.set(false);
+      },
+    });
+  }
+
+  private setOwnHolds(holds: BookingDetail['seat_holds']): void {
+    this.ownHolds.set(holds);
+    this.ownHeldSeatIds.set(new Set(holds.map((h) => h.flight_seat_id)));
+  }
+
+  private applyBookingToFlow(b: BookingDetail): void {
+    const [outSeg, retSeg] = b.segments;
+    this.bookingFlow.tripType.set(b.trip_type);
+    this.bookingFlow.selectedFlight.set(this.segmentToFlight(outSeg));
+    this.bookingFlow.selectedFare.set(this.segmentToFare(outSeg, b.currency));
+    this.bookingFlow.selectedReturnFlight.set(retSeg ? this.segmentToFlight(retSeg) : null);
+    this.bookingFlow.selectedReturnFare.set(retSeg ? this.segmentToFare(retSeg, b.currency) : null);
+    this.bookingFlow.activeBookingId.set(b.id);
+    this.setOwnHolds(b.seat_holds ?? []);
+
+    const holds = b.seat_holds ?? [];
+    const drafts: DraftPassenger[] = b.passengers.map((p) => {
+      const outHold = holds.find(
+        (h) => h.passenger_id === p.id && h.flight_id === outSeg?.flight_id,
+      );
+      const retHold = retSeg
+        ? holds.find((h) => h.passenger_id === p.id && h.flight_id === retSeg.flight_id)
+        : undefined;
+      return {
+        id: p.id,
+        passenger_type: p.passenger_type,
+        full_name: p.full_name,
+        gender: p.gender === 'OTHER' ? 'MALE' : p.gender,
+        birth_date: p.birth_date,
+        passport_number: p.passport_number ?? '',
+        flight_seat_id: outHold?.flight_seat_id ?? null,
+        seat_code: outHold?.seat_code ?? null,
+        seat_surcharge: outHold?.surcharge_at_booking ?? 0,
+        return_flight_seat_id: retHold?.flight_seat_id ?? null,
+        return_seat_code: retHold?.seat_code ?? null,
+        return_seat_surcharge: retHold?.surcharge_at_booking ?? 0,
+        baggage_option_id: null,
+        baggage_name: null,
+        baggage_price: 0,
+      };
+    });
+    this.bookingFlow.draftPassengers.set(drafts);
+  }
+
+  private segmentToFlight(seg: BookingDetail['segments'][number]): PublicFlightSearchItem {
+    return {
+      id: seg.flight_id,
+      flight_id: seg.flight_id,
+      flight_number: seg.flight_number,
+      airline: {
+        id: 0,
+        airline_code: seg.airline_code,
+        airline_name: seg.airline_name,
+        logo_url: seg.airline_logo_url ?? null,
+      },
+      aircraft: {
+        id: 0,
+        aircraft_code: seg.aircraft_code,
+        model: seg.aircraft_model,
+        seat_capacity: 0,
+        aisle_after: null,
+      },
+      departure_airport: {
+        id: 0,
+        airport_code: seg.departure_airport_code,
+        airport_name: seg.departure_airport_name,
+        city_code: null,
+        city_name: seg.departure_city_name,
+      },
+      arrival_airport: {
+        id: 0,
+        airport_code: seg.arrival_airport_code,
+        airport_name: seg.arrival_airport_name,
+        city_code: null,
+        city_name: seg.arrival_city_name,
+      },
+      scheduled_departure: seg.scheduled_departure,
+      scheduled_arrival: seg.scheduled_arrival,
+      duration_minutes: 0,
+      operation_status: 'SCHEDULED',
+      sales_status: 'OPEN',
+      lowest_adult_price: 0,
+      lowest_fare_class_code: seg.fare_class_code,
+      lowest_fare_class_name: seg.fare_class_name,
+      fares: [],
+    };
+  }
+
+  private segmentToFare(seg: BookingDetail['segments'][number], currency: string): FlightFareOption {
+    return {
+      flight_fare_id: 0,
+      fare_class_id: seg.fare_class_id,
+      fare_class_code: seg.fare_class_code,
+      fare_class_name: seg.fare_class_name,
+      seat_class: seg.seat_class as SeatClass,
+      base_fare: 0,
+      tax_fee: 0,
+      adult_price: 0,
+      child_price: 0,
+      infant_price: 0,
+      currency,
+      seats_available: 0,
+      is_refundable: seg.fare_rule?.is_refundable ?? false,
+      refund_min_hours_before_departure: seg.fare_rule?.refund_min_hours_before_departure ?? null,
+      refund_percent: seg.fare_rule?.refund_percent ?? 0,
+      refund_description: seg.fare_rule?.description ?? null,
+    };
+  }
+
   protected isAvailable(seat: FlightSeatEntry): boolean {
-    return seat.status === 'AVAILABLE';
+    return seat.status === 'AVAILABLE' || this.ownHeldSeatIds().has(seat.id);
   }
 
   protected isSelectedByAny(seatCode: string): boolean {
@@ -1064,7 +1225,77 @@ export class BookingSeats {
   }
 
   protected goNext(): void {
+    const bookingId = this.editBookingId();
+    if (bookingId) {
+      this.saveSeatChanges(bookingId);
+      return;
+    }
     this.router.navigate(['/booking/passengers']);
+  }
+
+  /** Lưu thay đổi ghế cho đơn đang chờ thanh toán: nhả ghế bỏ chọn, giữ ghế mới, rồi về xem lại. */
+  private saveSeatChanges(bookingId: number): void {
+    const holds = this.ownHolds();
+    // Đơn nháp chưa giữ ghế: chỉ lưu lựa chọn tạm để trang xem lại giữ ghế khi bấm thanh toán.
+    if (holds.length === 0) {
+      this.router.navigate(['/booking/review'], { queryParams: { bookingId } });
+      return;
+    }
+    const outFlightId = this.bookingFlow.selectedFlight()?.id;
+    const retFlightId = this.bookingFlow.selectedReturnFlight()?.id;
+    const desired: { passengerId: number; flightSeatId: number; flightId: number | undefined }[] = [];
+    for (const p of this.passengers()) {
+      if (p.passenger_type === 'INFANT') continue;
+      if (p.flight_seat_id) {
+        desired.push({ passengerId: p.id, flightSeatId: p.flight_seat_id, flightId: outFlightId });
+      }
+      if (p.return_flight_seat_id) {
+        desired.push({
+          passengerId: p.id,
+          flightSeatId: p.return_flight_seat_id,
+          flightId: retFlightId,
+        });
+      }
+    }
+
+    const actions: Observable<unknown>[] = [];
+    for (const h of holds) {
+      const stillChosen = desired.some(
+        (d) => d.passengerId === h.passenger_id && d.flightSeatId === h.flight_seat_id,
+      );
+      if (!stillChosen) {
+        actions.push(this.bookingFlow.releaseSeatHold(bookingId, h.id));
+      }
+    }
+    for (const d of desired) {
+      const alreadyHeld = holds.some(
+        (h) => h.passenger_id === d.passengerId && h.flight_seat_id === d.flightSeatId,
+      );
+      if (!alreadyHeld) {
+        actions.push(this.bookingFlow.holdSeat(bookingId, d.passengerId, d.flightSeatId));
+      }
+    }
+
+    if (actions.length === 0) {
+      this.router.navigate(['/booking/review'], { queryParams: { bookingId } });
+      return;
+    }
+
+    this.loading.set(true);
+    forkJoin(actions).subscribe({
+      next: () => {
+        this.loading.set(false);
+        this.router.navigate(['/booking/review'], { queryParams: { bookingId } });
+      },
+      error: (err: Error) => {
+        this.loading.set(false);
+        this.snackBar.open(
+          err.message || 'Không lưu được thay đổi ghế. Vui lòng thử lại.',
+          'Đóng',
+          { duration: 4000 },
+        );
+      },
+    });
   }
 
   protected cabinLabel(cls: SeatClass): string {

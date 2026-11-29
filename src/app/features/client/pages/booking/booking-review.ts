@@ -1,8 +1,9 @@
-import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, computed, effect, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { MatIconModule } from '@angular/material/icon';
-import { catchError, of } from 'rxjs';
+import { MatSnackBar } from '@angular/material/snack-bar';
+import { Observable, catchError, forkJoin, of } from 'rxjs';
 import { BookingDetail } from '@core/models/booking.model';
 import { UserVoucher } from '@core/models/user-voucher.model';
 import { BookingFlowService } from '@core/services/booking-flow.service';
@@ -38,6 +39,7 @@ export class BookingReview implements OnInit {
   private readonly bookingFlow = inject(BookingFlowService);
   private readonly checkoutService = inject(CheckoutService);
   private readonly userVoucherService = inject(UserVoucherService);
+  private readonly snackBar = inject(MatSnackBar);
 
   protected readonly bookingId = signal<number>(0);
   protected readonly booking = signal<BookingDetail | null>(null);
@@ -48,6 +50,16 @@ export class BookingReview implements OnInit {
   protected readonly voucherMessage = signal<string | null>(null);
   protected readonly manualVoucherCode = signal<string>('');
   protected readonly agreedTerms = signal<boolean>(true);
+  protected readonly holding = signal<boolean>(false);
+
+  constructor() {
+    effect(() => {
+      const message = this.voucherMessage();
+      if (message) {
+        this.snackBar.open(message, 'Đóng', { duration: 4500 });
+      }
+    });
+  }
 
   protected readonly voucherOptions = computed<VoucherCardOption[]>(() => {
     const b = this.booking();
@@ -200,19 +212,72 @@ export class BookingReview implements OnInit {
       });
   }
 
+  /**
+   * Bước "đặt chỗ & thanh toán": giữ ghế đã chọn rồi mới sang trang thanh toán.
+   * Trước bước này đơn chỉ là bản nháp, KHÔNG giữ ghế.
+   */
   protected proceedToPayment(): void {
     const current = this.booking();
-    if (!current || !this.agreedTerms()) return;
-    this.router.navigate(['/booking/payment'], {
-      queryParams: { bookingId: current.id },
+    if (!current || !this.agreedTerms() || this.holding()) return;
+
+    const drafts = this.bookingFlow.draftPassengers();
+    if (drafts.length !== current.passengers.length) {
+      this.snackBar.open('Phiên chọn ghế đã hết. Vui lòng chọn lại ghế.', 'Đóng', {
+        duration: 4500,
+      });
+      this.router.navigate(['/booking/seats'], { queryParams: { bookingId: current.id } });
+      return;
+    }
+
+    const actions: Observable<unknown>[] = [];
+    current.passengers.forEach((pax, index) => {
+      const draft = drafts[index];
+      if (!draft || pax.passenger_type === 'INFANT') return;
+      if (draft.flight_seat_id) {
+        actions.push(this.bookingFlow.holdSeat(current.id, pax.id, draft.flight_seat_id));
+      }
+      if (draft.return_flight_seat_id) {
+        actions.push(this.bookingFlow.holdSeat(current.id, pax.id, draft.return_flight_seat_id));
+      }
+    });
+
+    const goToPayment = () => {
+      this.holding.set(false);
+      this.router.navigate(['/booking/payment'], { queryParams: { bookingId: current.id } });
+    };
+
+    if (actions.length === 0) {
+      goToPayment();
+      return;
+    }
+
+    this.holding.set(true);
+    forkJoin(actions).subscribe({
+      next: goToPayment,
+      error: (err: Error) => {
+        this.holding.set(false);
+        this.snackBar.open(
+          err.message || 'Không giữ được ghế đã chọn. Vui lòng đổi ghế khác.',
+          'Đóng',
+          { duration: 5000 },
+        );
+      },
     });
   }
 
   protected seatsOfPassenger(b: BookingDetail, passengerId: number): string {
-    const codes = b.seat_holds
+    const index = b.passengers.findIndex((p) => p.id === passengerId);
+    const draft = index >= 0 ? this.bookingFlow.draftPassengers()[index] : undefined;
+    const codes: string[] = [];
+    if (draft?.seat_code) codes.push(draft.seat_code);
+    if (draft?.return_seat_code) codes.push(draft.return_seat_code);
+    if (codes.length > 0) {
+      return codes.join(', ');
+    }
+    const held = b.seat_holds
       .filter((h) => h.passenger_id === passengerId)
       .map((h) => h.seat_code);
-    return codes.length > 0 ? codes.join(', ') : 'Chưa chọn';
+    return held.length > 0 ? held.join(', ') : 'Chưa chọn';
   }
 
   protected baggageOfPassenger(b: BookingDetail, passengerId: number): string {

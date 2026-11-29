@@ -76,6 +76,7 @@ const SAMPLE_BOOKING: BookingDetail = {
     {
       id: 1,
       booking_id: 1049,
+      flight_id: 10,
       flight_seat_id: 99,
       seat_code: '3A',
       seat_type_name: 'Phổ thông',

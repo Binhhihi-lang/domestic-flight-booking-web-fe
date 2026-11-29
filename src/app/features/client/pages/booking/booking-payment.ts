@@ -9,6 +9,7 @@ import {
 } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { MatIconModule } from '@angular/material/icon';
+import { MatSnackBar } from '@angular/material/snack-bar';
 import { catchError, of } from 'rxjs';
 import { BookingDetail, PaymentMethod, PaymentTransaction } from '@core/models/booking.model';
 import { BookingFlowService } from '@core/services/booking-flow.service';
@@ -36,6 +37,7 @@ export class BookingPayment implements OnInit, OnDestroy {
   private readonly router = inject(Router);
   private readonly bookingFlow = inject(BookingFlowService);
   private readonly checkoutService = inject(CheckoutService);
+  private readonly snackBar = inject(MatSnackBar);
 
   protected readonly bookingId = signal<number>(0);
   protected readonly booking = signal<BookingDetail | null>(null);
@@ -45,6 +47,7 @@ export class BookingPayment implements OnInit, OnDestroy {
   protected readonly processing = signal<boolean>(false);
   protected readonly error = signal<string | null>(null);
   protected readonly copiedField = signal<string | null>(null);
+  protected readonly cancelling = signal<boolean>(false);
 
   /** Số giây còn lại trong hạn giữ chỗ 15 phút. */
   protected readonly remainingSeconds = signal<number>(15 * 60);
@@ -95,26 +98,70 @@ export class BookingPayment implements OnInit, OnDestroy {
       .subscribe((res) => {
         if (res?.data) {
           this.booking.set(res.data);
-          this.initCountdown(res.data.payment_expires_at);
+          this.initCountdown(res.data.payment_expires_in_seconds, res.data.payment_expires_at);
         } else {
-          this.error.set('Không tìm thấy thông tin đơn đặt vé cần thanh toán.');
+          this.fail('Không tìm thấy thông tin đơn đặt vé cần thanh toán.');
         }
         this.loading.set(false);
       });
   }
 
-  private initCountdown(expiresIso: string | null): void {
+  /**
+   * Đếm ngược dựa trên SỐ GIÂY còn lại do server tính, cộng dồn bằng đồng hồ đơn điệu
+   * (`performance.now`) — miễn nhiễm lệch múi giờ giữa server (UTC) và trình duyệt.
+   */
+  private initCountdown(
+    expiresInSeconds: number | null | undefined,
+    expiresIso: string | null,
+  ): void {
     this.clearCountdown();
-    if (expiresIso) {
-      const diff = Math.floor((new Date(expiresIso).getTime() - Date.now()) / 1000);
-      this.remainingSeconds.set(Number.isFinite(diff) ? Math.max(0, diff) : 15 * 60);
-    } else {
-      this.remainingSeconds.set(15 * 60);
-    }
+    const remaining =
+      typeof expiresInSeconds === 'number' && expiresInSeconds >= 0
+        ? expiresInSeconds
+        : expiresIso
+          ? Math.max(0, Math.floor((new Date(expiresIso).getTime() - Date.now()) / 1000))
+          : 15 * 60;
 
-    this.countdownTimer = setInterval(() => {
-      this.remainingSeconds.update((s) => (s > 0 ? s - 1 : 0));
-    }, 1000);
+    const startedAt =
+      typeof performance !== 'undefined' ? performance.now() : Date.now();
+    const updateRemaining = () => {
+      const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      const elapsedSeconds = (now - startedAt) / 1000;
+      this.remainingSeconds.set(Math.max(0, Math.ceil(remaining - elapsedSeconds)));
+    };
+    updateRemaining();
+    this.countdownTimer = setInterval(updateRemaining, 1000);
+  }
+
+  private fail(message: string): void {
+    this.error.set(message);
+    this.snackBar.open(message, 'Đóng', { duration: 4500 });
+  }
+
+  /** Đổi ghế ngay trong thời gian giữ chỗ (bước đặt chỗ & thanh toán). */
+  protected changeSeats(): void {
+    if (this.isExpired()) return;
+    this.router.navigate(['/booking/seats'], {
+      queryParams: { bookingId: this.bookingId() },
+    });
+  }
+
+  /** Hủy đơn đang giữ ghế — nhả ghế ngay, không chờ hết 15 phút. */
+  protected cancelPending(): void {
+    if (this.cancelling() || this.isExpired()) return;
+    this.cancelling.set(true);
+    this.bookingFlow.cancelMyBooking(this.bookingId(), 'Khách hủy đơn chưa thanh toán').subscribe({
+      next: () => {
+        this.cancelling.set(false);
+        this.clearTimers();
+        this.snackBar.open('Đã hủy đơn và nhả ghế.', 'Đóng', { duration: 3000 });
+        this.router.navigate(['/account']);
+      },
+      error: (err: Error) => {
+        this.cancelling.set(false);
+        this.fail(err.message || 'Không hủy được đơn. Vui lòng thử lại.');
+      },
+    });
   }
 
   protected selectMethod(method: PaymentMethod): void {
@@ -142,7 +189,7 @@ export class BookingPayment implements OnInit, OnDestroy {
       .subscribe((res) => {
         this.processing.set(false);
         if (!res?.data) {
-          this.error.set('Không thể khởi tạo giao dịch thanh toán. Vui lòng thử lại.');
+          this.fail('Không thể khởi tạo giao dịch thanh toán. Vui lòng thử lại.');
           return;
         }
         const txn = res.data;
@@ -157,7 +204,7 @@ export class BookingPayment implements OnInit, OnDestroy {
         }
 
         if (txn.status === 'FAILED') {
-          this.error.set(
+          this.fail(
             'Giao dịch thanh toán thất bại. Bạn có thể thử thanh toán lại trong thời gian giữ chỗ.',
           );
           return;

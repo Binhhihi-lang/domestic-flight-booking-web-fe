@@ -102,6 +102,7 @@ export function buildMockBookingDetail(): BookingDetail {
       {
         id: 701,
         booking_id: 1001,
+        flight_id: 12,
         flight_seat_id: 9001,
         seat_code: '12A',
         seat_type_name: 'Ghế cửa sổ ưu tiên',
@@ -115,6 +116,7 @@ export function buildMockBookingDetail(): BookingDetail {
       {
         id: 702,
         booking_id: 1001,
+        flight_id: 12,
         flight_seat_id: 9002,
         seat_code: '12B',
         seat_type_name: 'Ghế tiêu chuẩn',

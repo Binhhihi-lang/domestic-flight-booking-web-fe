@@ -1,14 +1,14 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { MatIconModule } from '@angular/material/icon';
+import { MatSnackBar } from '@angular/material/snack-bar';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { catchError, forkJoin, of, switchMap } from 'rxjs';
 import { BookingCreatePayload } from '@core/models/booking.model';
 import { BaggageOption } from '@core/models/fare-baggage.model';
 import { AuthService } from '@core/services/auth.service';
 import { BookingFlowService, DraftPassenger } from '@core/services/booking-flow.service';
-import { AppAlert } from '@shared/ui/app-alert/app-alert';
 import { AppButton } from '@shared/ui/app-button/app-button';
 import { StatusBadge } from '@shared/ui/status-badge/status-badge';
 
@@ -38,7 +38,7 @@ interface PassengerEditDraft {
 @Component({
   selector: 'app-booking-passengers',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, RouterLink, MatIconModule, AppAlert, AppButton, StatusBadge],
+  imports: [FormsModule, RouterLink, MatIconModule, AppButton, StatusBadge],
   template: `
     <div class="wrap bp-page">
       <nav class="bp-stepper" aria-label="Tiến trình đặt vé">
@@ -80,10 +80,6 @@ interface PassengerEditDraft {
           Quay lại chọn ghế
         </a>
       </header>
-
-      @if (error()) {
-        <app-alert tone="error" title="Vui lòng kiểm tra thông tin" [message]="error()!" />
-      }
 
       <div class="bp-layout">
         <div class="bp-main">
@@ -1200,6 +1196,7 @@ export class BookingPassengers {
   protected readonly bookingFlow = inject(BookingFlowService);
   private readonly authService = inject(AuthService);
   private readonly router = inject(Router);
+  private readonly snackBar = inject(MatSnackBar);
 
   protected readonly passengers = this.bookingFlow.draftPassengers;
   protected readonly contactName = signal(this.authService.currentUser()?.full_name ?? '');
@@ -1330,6 +1327,12 @@ export class BookingPassengers {
   });
 
   constructor() {
+    effect(() => {
+      const message = this.error();
+      if (message) {
+        this.snackBar.open(message, 'Đóng', { duration: 4500 });
+      }
+    });
     this.passengers.update((list) =>
       list.map((p) => {
         const isDummyAdult =
@@ -1557,20 +1560,8 @@ export class BookingPassengers {
           const booking = res.data;
           const postActions = [];
 
-          booking.passengers.forEach((createdPax, index) => {
-            const draft = paxList[index];
-            if (!draft || createdPax.passenger_type === 'INFANT') return;
-            if (draft.flight_seat_id) {
-              postActions.push(
-                this.bookingFlow.holdSeat(booking.id, createdPax.id, draft.flight_seat_id),
-              );
-            }
-            if (isRoundTrip && draft.return_flight_seat_id) {
-              postActions.push(
-                this.bookingFlow.holdSeat(booking.id, createdPax.id, draft.return_flight_seat_id),
-              );
-            }
-          });
+          // Ghế CHỈ được giữ ở bước đặt chỗ & thanh toán (khi bấm "Giữ chỗ và thanh toán"
+          // ở trang xem lại) — bước nhập hành khách không giữ ghế.
 
           const aggregated = new Map<string, { passenger_id: number; baggage_option_id: number; quantity: number }>();
           const map = this.legBaggageMap();

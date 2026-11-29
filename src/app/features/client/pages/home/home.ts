@@ -1,9 +1,14 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { MatIconModule } from '@angular/material/icon';
+import { Airline } from '@core/models/airline.model';
 import { NewsItem } from '@core/models/fleet-news.model';
 import { Promotion } from '@core/models/promotion.model';
-import { PublicNewsService, PublicPromotionService } from '@core/services/public-catalog.service';
+import {
+  PublicAirlineService,
+  PublicNewsService,
+  PublicPromotionService,
+} from '@core/services/public-catalog.service';
 import { AppCard } from '@shared/ui/app-card/app-card';
 import { EmptyState } from '@shared/components/empty-state/empty-state';
 import { SkeletonBlock } from '@shared/ui/skeleton-block/skeleton-block';
@@ -51,6 +56,11 @@ export class Home {
   private readonly router = inject(Router);
   private readonly newsService = inject(PublicNewsService);
   private readonly promotionService = inject(PublicPromotionService);
+  private readonly airlineService = inject(PublicAirlineService);
+
+  /** Hãng hàng không lấy từ API để logo cập nhật ở admin hiện ngay ra trang chủ. */
+  protected readonly airlines = signal<Airline[]>([]);
+  protected readonly brokenAirlineLogos = signal<Set<number>>(new Set());
 
   protected readonly news = signal<NewsItem[]>([]);
   protected readonly newsLoading = signal(true);
@@ -60,9 +70,26 @@ export class Home {
   protected readonly promosLoading = signal(true);
   protected readonly brokenPromoImages = signal<Set<number>>(new Set());
 
+  protected markAirlineLogoBroken(id: number): void {
+    this.brokenAirlineLogos.update((set) => {
+      const next = new Set(set);
+      next.add(id);
+      return next;
+    });
+  }
+
   private static readonly money = new Intl.NumberFormat('vi-VN');
 
   constructor() {
+    this.airlineService.list({ page: 1, size: 20, sort: 'airline_code,asc' }).subscribe({
+      next: (res) => {
+        this.airlines.set(
+          res.data.items.filter((a) => a.status === 'ACTIVE').slice(0, 5),
+        );
+      },
+      error: () => this.airlines.set([]),
+    });
+
     this.newsService.list({ page: 1, size: 3, sort: 'published_at,desc' }).subscribe({
       next: (res) => {
         this.news.set(res.data.items.filter((n) => n.status === 'PUBLISHED').slice(0, 3));

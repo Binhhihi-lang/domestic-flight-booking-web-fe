@@ -2,7 +2,11 @@ import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } 
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { MatIconModule } from '@angular/material/icon';
+import { MatDialog } from '@angular/material/dialog';
+import { catchError, firstValueFrom, of } from 'rxjs';
 import { SeatClass } from '@core/models/fleet-news.model';
+import { AuthService } from '@core/services/auth.service';
+import { PendingOrderDialog } from '@shared/components/pending-order-dialog/pending-order-dialog';
 import {
   BookingFlowService,
   FlightFareOption,
@@ -87,6 +91,8 @@ export class FlightResults implements OnInit {
   protected readonly bookingFlow = inject(BookingFlowService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
+  private readonly authService = inject(AuthService);
+  private readonly dialog = inject(MatDialog);
 
   protected readonly loading = signal(true);
   protected readonly error = signal<string | null>(null);
@@ -407,6 +413,11 @@ export class FlightResults implements OnInit {
 
   protected chooseFare(fl: PublicFlightSearchItem, fare: FlightFareOption): void {
     this.comparingFlight.set(null);
+    // Còn đơn đang giữ chỗ/chờ thanh toán thì không cho chọn tiếp — bất kể chuyến nào.
+    this.guardPendingBooking(() => this.applyFareChoice(fl, fare));
+  }
+
+  private applyFareChoice(fl: PublicFlightSearchItem, fare: FlightFareOption): void {
     if (this.tripType() === 'round' && !this.selectingReturn()) {
       this.bookingFlow.selectFlightAndFare(fl, fare);
       this.selectingReturn.set(true);
@@ -421,6 +432,51 @@ export class FlightResults implements OnInit {
       this.bookingFlow.selectReturnFlightAndFare(null, null);
     }
     this.router.navigate(['/booking/seats']);
+  }
+
+  /**
+   * Còn đơn chờ thanh toán thì chặn ngay ở bước chọn hạng vé và mời khách thanh toán/hủy đơn cũ.
+   */
+  private guardPendingBooking(next: () => void): void {
+    if (!this.authService.isLoggedIn()) {
+      next();
+      return;
+    }
+
+    this.bookingFlow
+      .listMyBookings('PENDING_PAYMENT')
+      .pipe(catchError(() => of(null)))
+      .subscribe((res) => {
+        const pending = (res?.data?.items ?? []).find((b) => b.status === 'PENDING_PAYMENT');
+        if (!pending) {
+          next();
+          return;
+        }
+        const code = pending.order_code || `DH-${pending.id}`;
+        const ref = this.dialog.open(PendingOrderDialog, {
+          data: {
+            orderCode: code,
+            expiresInSeconds: pending.payment_expires_in_seconds ?? null,
+          },
+        });
+        firstValueFrom(ref.afterClosed()).then((confirmed) => {
+          if (confirmed) {
+            this.router.navigate(['/booking/payment'], {
+              queryParams: { bookingId: pending.id },
+            });
+          }
+        });
+      });
+  }
+
+  protected readonly brokenLogos = signal<Set<string>>(new Set());
+
+  protected markLogoBroken(code: string): void {
+    this.brokenLogos.update((set) => {
+      const next = new Set(set);
+      next.add(code);
+      return next;
+    });
   }
 
   protected airlineColor(code: string): string {

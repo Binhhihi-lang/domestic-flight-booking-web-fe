@@ -64,10 +64,21 @@
     <div class="pay__grid">
       <!-- Cột trái: Chọn phương thức thanh toán, khung QR & lưu ý PNR -->
       <div class="pay__main">
-        @if (error()) {
-          <div class="alert alert--danger" role="alert">
-            <mat-icon>error_outline</mat-icon>
-            <span>{{ error() }}</span>
+        @if (b.status === 'PENDING_PAYMENT') {
+          <div class="pay__hold-actions">
+            <button type="button" class="pay__hold-btn" (click)="changeSeats()" [disabled]="isExpired()">
+              <mat-icon aria-hidden="true">airline_seat_recline_normal</mat-icon>
+              Đổi ghế
+            </button>
+            <button
+              type="button"
+              class="pay__hold-btn"
+              (click)="cancelPending()"
+              [disabled]="cancelling() || isExpired()"
+            >
+              <mat-icon aria-hidden="true">cancel</mat-icon>
+              {{ cancelling() ? 'Đang hủy…' : 'Hủy đơn & nhả ghế' }}
+            </button>
           </div>
         }
 
@@ -237,7 +248,12 @@
           @for (seg of b.segments; track seg.id) {
             <div class="summary__seg">
               <div class="summary__route">{{ seg.departure_airport_code }} → {{ seg.arrival_airport_code }}</div>
-              <div class="summary__meta">{{ seg.airline_name }} · {{ seg.flight_number }} · {{ seg.fare_class_name }}</div>
+              <div class="summary__meta">
+                @if (seg.airline_logo_url) {
+                  <img class="summary__logo" [src]="seg.airline_logo_url" [alt]="seg.airline_name" />
+                }
+                {{ seg.airline_name }} · {{ seg.flight_number }} · {{ seg.fare_class_name }}
+              </div>
             </div>
           }
 

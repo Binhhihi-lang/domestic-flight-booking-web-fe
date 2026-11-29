@@ -1,7 +1,8 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, effect, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { MatIconModule } from '@angular/material/icon';
+import { MatSnackBar } from '@angular/material/snack-bar';
 import { AuthService } from '@core/services/auth.service';
 import { AuthAside } from '@shared/components/auth-aside/auth-aside';
 import { BrandLogo } from '@shared/components/brand-logo/brand-logo';
@@ -25,6 +26,7 @@ export class Login {
   private readonly fb = inject(FormBuilder);
   private readonly authService = inject(AuthService);
   private readonly router = inject(Router);
+  private readonly snackBar = inject(MatSnackBar);
 
   protected readonly loading = signal(false);
   protected readonly errorMessage = signal('');
@@ -34,6 +36,15 @@ export class Login {
     password: ['', [Validators.required]],
     remember: [true],
   });
+
+  constructor() {
+    effect(() => {
+      const message = this.errorMessage();
+      if (message) {
+        this.snackBar.open(message, 'Đóng', { duration: 4500 });
+      }
+    });
+  }
 
   /** Chỉ hiện lỗi sau khi người dùng đã chạm vào ô — không mắng khi vừa mở trang. */
   protected showError(control: 'email' | 'password'): boolean {
@@ -54,6 +65,7 @@ export class Login {
     this.authService.login({ email, password }).subscribe({
       next: () => {
         this.loading.set(false);
+        this.snackBar.open('Đăng nhập thành công.', 'Đóng', { duration: 2500 });
         const redirect = this.router.parseUrl(this.router.url).queryParams['redirect'];
         this.router.navigateByUrl(redirect ?? '/');
       },
