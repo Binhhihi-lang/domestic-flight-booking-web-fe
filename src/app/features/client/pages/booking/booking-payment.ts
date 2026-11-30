@@ -23,7 +23,8 @@ import { environment } from '@env/environment';
  * - `VNPAY`: Khởi tạo giao dịch thật (`PENDING`) và chuyển hướng sang `txn.payment_url` khi có.
  * - `PAYOS`: Chuyển khoản ngân hàng VietQR kèm thông tin tài khoản, nút sao chép,
  *   và poll đồng bộ `POST /api/payments/{id}/payos/sync` mỗi 3 giây.
- * - Kèm nút phụ `Xác nhận thanh toán nhanh (Demo)` cho môi trường thử nghiệm nội bộ.
+ * - Kèm nút phụ `Xác nhận thanh toán nhanh (Demo)` — chỉ hiện khi
+ *   {@code environment.allowPaymentSimulation} bật (dev); production tắt.
  */
 @Component({
   selector: 'app-booking-payment',
@@ -38,6 +39,9 @@ export class BookingPayment implements OnInit, OnDestroy {
   private readonly bookingFlow = inject(BookingFlowService);
   private readonly checkoutService = inject(CheckoutService);
   private readonly snackBar = inject(MatSnackBar);
+
+  /** Chỉ hiện nút xác nhận nhanh khi môi trường cho phép (dev). */
+  protected readonly allowPaymentSimulation = environment.allowPaymentSimulation;
 
   protected readonly bookingId = signal<number>(0);
   protected readonly booking = signal<BookingDetail | null>(null);

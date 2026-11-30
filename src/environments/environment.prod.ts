@@ -7,4 +7,6 @@ export const environment = {
    */
   apiBaseUrl: '/api',
   useMock: false,
+  /** Production: KHÔNG hiện nút xác nhận thanh toán nhanh (Demo). */
+  allowPaymentSimulation: false,
 };

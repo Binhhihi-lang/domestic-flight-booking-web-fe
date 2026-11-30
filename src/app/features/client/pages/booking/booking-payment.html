@@ -134,16 +134,18 @@
               }
             </button>
 
-            <button
-              type="button"
-              class="btn btn--ghost"
-              data-testid="btn-simulate-success"
-              [disabled]="processing() || isExpired()"
-              (click)="submitPayment('SUCCESS')"
-            >
-              <mat-icon>verified</mat-icon>
-              Xác nhận thanh toán nhanh (Demo)
-            </button>
+            @if (allowPaymentSimulation) {
+              <button
+                type="button"
+                class="btn btn--ghost"
+                data-testid="btn-simulate-success"
+                [disabled]="processing() || isExpired()"
+                (click)="submitPayment('SUCCESS')"
+              >
+                <mat-icon>verified</mat-icon>
+                Xác nhận thanh toán nhanh (Demo)
+              </button>
+            }
           </div>
         </section>
 

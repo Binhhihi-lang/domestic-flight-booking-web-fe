@@ -6,4 +6,9 @@ export const environment = {
    * Kết nối trực tiếp API Backend thật (chỉ bật mock trong unit test Vitest).
    */
   useMock: false,
+  /**
+   * Hiện nút "Xác nhận thanh toán nhanh (Demo)" — chỉ bật ở máy dev.
+   * Production phải false để không ai tự đánh dấu đơn đã thanh toán.
+   */
+  allowPaymentSimulation: true,
 };
