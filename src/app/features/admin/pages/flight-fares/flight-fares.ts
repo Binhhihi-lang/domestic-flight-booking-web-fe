@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { MatDialog } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
 import { MatSnackBar } from '@angular/material/snack-bar';
@@ -254,7 +254,13 @@ const SEAT_CLASS_LABELS: Record<SeatClass, string> = {
               </thead>
               <tbody>
                 @for (row of rows(); track row.id) {
-                  <tr>
+                  <tr
+                    class="ffare-row"
+                    tabindex="0"
+                    role="link"
+                    (click)="goToDetail(row.id)"
+                    (keydown.enter)="goToDetail(row.id)"
+                  >
                     <td>
                       <div class="ffare-primary">{{ row.fare_class_code }} — {{ row.fare_class_name }}</div>
                       <div class="ffare-flight-sub">{{ row.flight_number }}</div>
@@ -271,7 +277,7 @@ const SEAT_CLASS_LABELS: Record<SeatClass, string> = {
                       <span>{{ formatDate(row.effective_from) }}</span>
                       <span>→ {{ row.effective_to ? formatDate(row.effective_to) : 'Không giới hạn' }}</span>
                     </td>
-                    <td class="col-actions">
+                    <td class="col-actions" (click)="$event.stopPropagation()">
                       <div class="ffare-row-acts">
                         <button
                           type="button"
@@ -289,6 +295,7 @@ const SEAT_CLASS_LABELS: Record<SeatClass, string> = {
                         >
                           Xóa
                         </button>
+                        <mat-icon class="rowchev" aria-hidden="true">chevron_right</mat-icon>
                       </div>
                     </td>
                   </tr>
@@ -573,8 +580,25 @@ const SEAT_CLASS_LABELS: Record<SeatClass, string> = {
       border-bottom: 1px solid var(--color-border);
       white-space: nowrap;
     }
+    .ffare-row {
+      cursor: pointer;
+      transition: background-color var(--dur-fast) var(--ease);
+    }
     .ffare-table tbody tr:hover {
       background: var(--color-primary-soft);
+    }
+    .rowchev {
+      font-size: 18px;
+      width: 18px;
+      height: 18px;
+      color: var(--color-ink-subtle);
+      opacity: 0;
+      transition: opacity var(--dur-fast) var(--ease);
+    }
+    .ffare-row:hover .rowchev,
+    .ffare-row:focus-visible .rowchev {
+      opacity: 1;
+      color: var(--color-primary);
     }
     .col-num {
       text-align: right;
@@ -703,6 +727,7 @@ const SEAT_CLASS_LABELS: Record<SeatClass, string> = {
 })
 export class AdminFlightFares {
   private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
   private readonly fareService = inject(FlightFareService);
   private readonly fareClassService = inject(FareClassService);
   private readonly dialog = inject(MatDialog);
@@ -764,6 +789,24 @@ export class AdminFlightFares {
 
   constructor() {
     this.load();
+    const editIdParam = this.route.snapshot.queryParamMap.get('edit_id');
+    const editId = editIdParam ? Number(editIdParam) : 0;
+    if (editId > 0) {
+      this.fareService.getById(editId).subscribe({
+        next: (res) => {
+          if (res.data) {
+            this.startEdit(res.data);
+          }
+        },
+        error: () => {
+          // Bỏ qua nếu dòng giá không tồn tại
+        },
+      });
+    }
+  }
+
+  protected goToDetail(id: number): void {
+    void this.router.navigate(['/admin/flight-fares', id]);
   }
 
   protected onFilterFlightChange(flightId: number | null): void {

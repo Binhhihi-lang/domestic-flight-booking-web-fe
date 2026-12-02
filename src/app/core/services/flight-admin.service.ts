@@ -23,6 +23,8 @@ export interface FlightListQuery {
   departure_date?: string;
   operation_status?: string;
   sales_status?: string;
+  seat_filter?: string;
+  sort?: string;
 }
 
 export interface FlightFareListQuery {

@@ -55,6 +55,7 @@ export interface FlightDetailRecord extends FlightRecord {
   available_seats: number;
   fares: FlightFare[];
   passengers?: FlightPassengerItem[];
+  supplementary_flights?: FlightRecord[];
 }
 
 /** Payload POST/PUT `/api/admin/flights`. */
@@ -67,8 +68,8 @@ export interface FlightPayload {
   arrival_airport_id: number;
   scheduled_departure: string;
   scheduled_arrival: string;
-  operation_status: FlightOperationStatus;
-  sales_status: FlightSalesStatus;
+  operation_status?: FlightOperationStatus;
+  sales_status?: FlightSalesStatus;
   parent_flight_id?: number | null;
   status_reason?: string | null;
 }

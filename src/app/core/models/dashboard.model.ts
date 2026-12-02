@@ -68,6 +68,7 @@ export interface OverviewDashboard {
   bookings_by_status?: BookingByStatusItem[];
   top_routes: TopRouteItem[];
   recent_bookings: RecentBookingItem[];
+  high_demand_flights?: FlightOperationItem[];
 }
 
 export interface FlightOperationItem {
@@ -108,4 +109,5 @@ export interface OperationalDashboard {
   passengers_today: number;
   today_schedule: FlightOperationItem[];
   pending_actions: ActionRequiredItem[];
+  high_demand_flights?: FlightOperationItem[];
 }

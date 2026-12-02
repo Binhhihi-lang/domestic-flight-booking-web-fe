@@ -198,6 +198,12 @@ export class AdminDashboard implements OnInit {
     () => this.operational()?.today_schedule ?? [],
   );
 
+  protected readonly highDemandFlights = computed<FlightOperationItem[]>(() =>
+    this.isAdmin()
+      ? (this.overview()?.high_demand_flights ?? [])
+      : (this.operational()?.high_demand_flights ?? []),
+  );
+
   protected readonly pendingActions = computed<ActionRequiredItem[]>(
     () => this.operational()?.pending_actions ?? [],
   );
@@ -259,6 +265,15 @@ export class AdminDashboard implements OnInit {
     if (ratio >= 0.9) return 'danger';
     if (ratio >= 0.75) return 'warning';
     return 'success';
+  }
+
+  protected canOpenSupplementary(f: FlightOperationItem): boolean {
+    return (
+      f.sales_status === 'OPEN' &&
+      (f.operation_status === 'SCHEDULED' || f.operation_status === 'DELAYED') &&
+      f.seat_capacity > 0 &&
+      f.available_seats <= Math.ceil(f.seat_capacity * 0.2)
+    );
   }
 
   protected opStatusMeta(status: string): { label: string; tone: BadgeTone } {
