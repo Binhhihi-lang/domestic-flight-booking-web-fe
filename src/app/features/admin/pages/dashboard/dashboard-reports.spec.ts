@@ -93,6 +93,8 @@ describe('AdminDashboard & AdminReports (Cụm B6.2 / 3A)', () => {
     expect(text).toContain('Đơn gần đây');
     expect(text).toContain('HAN → SGN');
     expect(text).toContain('DH-1001');
+    expect(text).toContain('Chuyến bay đông khách / Sắp hết chỗ');
+    expect(text).toContain('Mở chuyến bổ sung');
     expect(dashboardServiceMock.getOverview).toHaveBeenCalledWith(7);
   });
 
@@ -105,6 +107,8 @@ describe('AdminDashboard & AdminReports (Cụm B6.2 / 3A)', () => {
     const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
     expect(text).not.toContain('Doanh thu hôm nay');
     expect(text).toContain('Chuyến bay hôm nay');
+    expect(text).toContain('Chuyến bay đông khách / Sắp hết chỗ');
+    expect(text).toContain('Mở chuyến bổ sung');
     expect(text).toContain('Chuyến cần xử lý');
     expect(text).toContain('Booking chờ xác nhận');
     expect(text).toContain('Đúng giờ');

@@ -1435,8 +1435,16 @@ export class MockRegistry {
     const depDate = params.get('departure_date');
     const opStatus = params.get('operation_status') ?? params.get('status');
     const salesStatus = params.get('sales_status');
+    const seatFilter = (params.get('seat_filter') ?? '').trim().toUpperCase();
+    const sortParam = (params.get('sort') ?? '').trim().toLowerCase();
 
-    let rows = this.aliveFlights();
+    let rows = this.aliveFlights().map((f) => {
+      const seatMap = this.flightSeatMaps.get(f.id);
+      const cap = seatMap?.total_seats ?? f.seat_capacity ?? f.aircraft.seat_capacity ?? 180;
+      const avail = seatMap?.available_seats ?? f.available_seats ?? cap;
+      return { ...f, seat_capacity: cap, available_seats: avail };
+    });
+
     if (keyword) {
       rows = rows.filter(
         (f) =>
@@ -1453,6 +1461,36 @@ export class MockRegistry {
     if (opStatus) rows = rows.filter((f) => f.operation_status === opStatus);
     if (salesStatus) rows = rows.filter((f) => f.sales_status === salesStatus);
 
+    if (seatFilter === 'LOW_SEATS') {
+      rows = rows.filter((f) => {
+        const cap = f.seat_capacity ?? 180;
+        const avail = f.available_seats ?? cap;
+        return avail > 0 && (avail <= 20 || avail * 100 <= cap * 20);
+      });
+    } else if (seatFilter === 'SOLD_OUT') {
+      rows = rows.filter((f) => (f.available_seats ?? 0) === 0);
+    } else if (seatFilter === 'AVAILABLE') {
+      rows = rows.filter((f) => {
+        const cap = f.seat_capacity ?? 180;
+        const avail = f.available_seats ?? cap;
+        return avail > 20 && avail * 100 > cap * 20;
+      });
+    }
+
+    if (sortParam === 'available_seats,asc') {
+      rows.sort((a, b) => (a.available_seats ?? 0) - (b.available_seats ?? 0));
+    } else if (sortParam === 'available_seats,desc') {
+      rows.sort((a, b) => (b.available_seats ?? 0) - (a.available_seats ?? 0));
+    } else if (sortParam === 'occupancy,desc') {
+      const occ = (f: FlightRecord) => {
+        const cap = Math.max(1, f.seat_capacity ?? 180);
+        return (cap - (f.available_seats ?? cap)) / cap;
+      };
+      rows.sort((a, b) => occ(b) - occ(a));
+    } else if (sortParam === 'scheduled_departure,desc') {
+      rows.sort((a, b) => b.scheduled_departure.localeCompare(a.scheduled_departure));
+    }
+
     const page = Number(params.get('page') ?? 1);
     const size = Number(params.get('size') ?? 20);
     return ok(paginate(rows, page, size));
@@ -1463,19 +1501,23 @@ export class MockRegistry {
     if (!found) return notFound('Không tìm thấy chuyến bay');
     const seatMap = this.ensureFlightSeatMap(found);
     const fares = this.flightFares.filter((ff) => ff.flight_id === id);
+    const supplementaryFlights = this.aliveFlights().filter((f) => f.parent_flight_id === id);
     const detail: FlightDetailRecord = {
       ...found,
       total_seats: seatMap.total_seats,
       available_seats: seatMap.available_seats,
       fares,
       passengers: FLIGHT_PASSENGERS_MOCK[id] ?? [],
+      supplementary_flights: supplementaryFlights,
     };
     return ok(detail);
   }
 
   private createFlight(body: unknown): unknown {
     const p = (body ?? {}) as Partial<FlightPayload>;
-    if (!p.flight_number?.trim()) return businessError('Số hiệu chuyến bay không được để trống');
+    if (p.operation_status && p.operation_status !== 'DRAFT') {
+      return businessError('Chuyến bay mới khởi tạo bắt buộc ở trạng thái Nháp (DRAFT)');
+    }
     if (p.departure_airport_id === p.arrival_airport_id) {
       return businessError('Sân bay đi và sân bay đến không được trùng nhau');
     }
@@ -1489,6 +1531,34 @@ export class MockRegistry {
     if (!airline || !aircraft || !dep || !arr) {
       return businessError('Hãng bay, tàu bay hoặc sân bay không hợp lệ');
     }
+
+    let parent: FlightRecord | undefined;
+    if (p.parent_flight_id) {
+      parent = this.aliveFlights().find((f) => f.id === Number(p.parent_flight_id));
+      if (!parent) return notFound('Chuyến bay gốc không tồn tại');
+      if (parent.parent_flight_id) {
+        return businessError('Chuyến bay gốc đã là chuyến bổ sung — chỉ được chọn chuyến bay gốc cấp 1');
+      }
+      if (parent.airline.id !== airline.id) {
+        return businessError('Chuyến bay bổ sung phải cùng hãng hàng không với chuyến gốc');
+      }
+      if (parent.departure_airport.id !== dep.id || parent.arrival_airport.id !== arr.id) {
+        return businessError('Chuyến bay bổ sung phải cùng chặng bay với chuyến gốc');
+      }
+      if (parent.scheduled_departure.slice(0, 10) !== p.scheduled_departure.slice(0, 10)) {
+        return businessError('Chuyến bay bổ sung phải khởi hành trong cùng ngày với chuyến gốc');
+      }
+    }
+
+    let flightNumber = p.flight_number?.trim().toUpperCase() ?? '';
+    if (!flightNumber) {
+      const ymd = p.scheduled_departure.slice(0, 10).replace(/-/g, '');
+      const seq = 400 + this.flightIdSeq;
+      flightNumber = `${airline.airline_code}${seq}_${ymd}`;
+    } else if (parent && flightNumber.split('_')[0] === parent.flight_number.split('_')[0]) {
+      return businessError(`Chuyến bay bổ sung phải có số hiệu khác với chuyến gốc (${parent.flight_number})`);
+    }
+
     const duration = Math.max(
       30,
       Math.round(
@@ -1499,7 +1569,7 @@ export class MockRegistry {
     const now = new Date().toISOString();
     const created: FlightRecord = {
       id: this.flightIdSeq++,
-      flight_number: p.flight_number.trim().toUpperCase(),
+      flight_number: flightNumber,
       airline,
       aircraft,
       departure_airport: dep,
@@ -1507,10 +1577,12 @@ export class MockRegistry {
       scheduled_departure: p.scheduled_departure,
       scheduled_arrival: p.scheduled_arrival,
       duration_minutes: duration,
-      operation_status: p.operation_status ?? 'SCHEDULED',
-      sales_status: p.sales_status ?? 'OPEN',
-      parent_flight_id: p.parent_flight_id ?? null,
-      parent_flight_number: null,
+      operation_status: 'DRAFT',
+      sales_status: 'CLOSED',
+      parent_flight_id: parent ? parent.id : null,
+      parent_flight_number: parent ? parent.flight_number : null,
+      seat_capacity: aircraft.seat_capacity,
+      available_seats: aircraft.seat_capacity,
       created_at: now,
       updated_at: now,
     };

@@ -89,21 +89,33 @@ const OP_STATUS_META: Record<string, { label: string; tone: BadgeTone }> = {
             Danh sách chuyến
           </a>
           @if (flight(); as f) {
-            <button
-              type="button"
-              class="fd-btn"
-              [disabled]="togglingSales()"
-              (click)="toggleSales(f)"
-            >
-              <mat-icon aria-hidden="true">
-                {{ f.sales_status === 'OPEN' ? 'pause_circle' : 'play_circle' }}
-              </mat-icon>
-              {{ f.sales_status === 'OPEN' ? 'Đóng bán' : 'Mở bán' }}
-            </button>
-            <a [routerLink]="['/admin/flights', f.id, 'edit']" class="fd-btn">
-              <mat-icon aria-hidden="true">edit</mat-icon>
-              Sửa chuyến bay
-            </a>
+            @if (!isTerminalStatus(f.operation_status)) {
+              <button
+                type="button"
+                class="fd-btn"
+                [disabled]="togglingSales()"
+                (click)="toggleSales(f)"
+              >
+                <mat-icon aria-hidden="true">
+                  {{ f.sales_status === 'OPEN' ? 'pause_circle' : 'play_circle' }}
+                </mat-icon>
+                {{ f.sales_status === 'OPEN' ? 'Đóng bán' : 'Mở bán' }}
+              </button>
+              <a [routerLink]="['/admin/flights', f.id, 'edit']" class="fd-btn">
+                <mat-icon aria-hidden="true">edit</mat-icon>
+                Sửa chuyến bay
+              </a>
+            }
+            @if (canOpenSupplementary(f)) {
+              <a
+                [routerLink]="['/admin/flights/new']"
+                [queryParams]="{ parent_id: f.id }"
+                class="fd-btn"
+              >
+                <mat-icon aria-hidden="true">add_circle_outline</mat-icon>
+                Mở chuyến bổ sung
+              </a>
+            }
             <a [routerLink]="['/admin/flights', f.id, 'operation']" class="fd-btn fd-btn--primary">
               <mat-icon aria-hidden="true">schedule</mat-icon>
               Cập nhật vận hành
@@ -231,6 +243,65 @@ const OP_STATUS_META: Record<string, { label: string; tone: BadgeTone }> = {
             </div>
           }
         </div>
+
+        @if ((f.supplementary_flights?.length ?? 0) > 0) {
+          <div class="fd-card">
+            <div class="fd-card__head">
+              <h2>Các chuyến bay bổ sung đã mở ({{ f.supplementary_flights!.length }})</h2>
+              @if (canOpenSupplementary(f)) {
+                <a
+                  [routerLink]="['/admin/flights/new']"
+                  [queryParams]="{ parent_id: f.id }"
+                  class="fd-link"
+                >
+                  + Mở thêm chuyến bổ sung →
+                </a>
+              }
+            </div>
+            <div class="fd-table-wrap">
+              <table class="fd-table">
+                <thead>
+                  <tr>
+                    <th>Số hiệu</th>
+                    <th>Tàu bay</th>
+                    <th>Khởi hành</th>
+                    <th class="col-num">Ghế trống</th>
+                    <th>Vận hành</th>
+                    <th>Mở bán</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (sf of f.supplementary_flights!; track sf.id) {
+                    <tr>
+                      <td>
+                        <a [routerLink]="['/admin/flights', sf.id]" class="fd-link">
+                          <strong>{{ sf.flight_number }}</strong>
+                        </a>
+                      </td>
+                      <td>{{ sf.aircraft.aircraft_code }} · {{ sf.aircraft.model }}</td>
+                      <td class="tabular">{{ formatDateTime(sf.scheduled_departure) }}</td>
+                      <td class="col-num tabular">
+                        {{ sf.available_seats ?? sf.aircraft.seat_capacity }} / {{ sf.seat_capacity ?? sf.aircraft.seat_capacity }}
+                      </td>
+                      <td>
+                        <app-status-badge
+                          [tone]="opStatusMeta(sf.operation_status).tone"
+                          [label]="opStatusMeta(sf.operation_status).label"
+                        />
+                      </td>
+                      <td>
+                        <app-status-badge
+                          [tone]="sf.sales_status === 'OPEN' ? 'success' : 'neutral'"
+                          [label]="sf.sales_status === 'OPEN' ? 'Đang mở bán' : 'Đóng bán'"
+                        />
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          </div>
+        }
 
         @if (f.fares.length > 0) {
           <div class="fd-card">
@@ -479,13 +550,24 @@ export class AdminFlightDetail {
   });
 
   constructor() {
-    const id = Number(this.route.snapshot.paramMap.get('id'));
-    if (!id) {
-      this.error.set('Mã chuyến bay không hợp lệ');
-      this.loading.set(false);
-      return;
+    this.route.paramMap?.subscribe((params) => {
+      const id = Number(params.get('id'));
+      if (!id) {
+        this.error.set('Mã chuyến bay không hợp lệ');
+        this.loading.set(false);
+        return;
+      }
+      this.loadFlight(id);
+    });
+    if (!this.route.paramMap) {
+      const id = Number(this.route.snapshot.paramMap.get('id'));
+      if (!id) {
+        this.error.set('Mã chuyến bay không hợp lệ');
+        this.loading.set(false);
+        return;
+      }
+      this.loadFlight(id);
     }
-    this.loadFlight(id);
   }
 
   private loadFlight(id: number): void {
@@ -529,6 +611,17 @@ export class AdminFlightDetail {
 
   protected opStatusMeta(status: FlightOperationStatus | string): { label: string; tone: BadgeTone } {
     return OP_STATUS_META[status] ?? { label: status, tone: 'neutral' };
+  }
+
+  protected isTerminalStatus(status: FlightOperationStatus | string): boolean {
+    return status === 'DEPARTED' || status === 'ARRIVED' || status === 'CANCELLED';
+  }
+
+  protected canOpenSupplementary(f: FlightDetailRecord): boolean {
+    return (
+      !f.parent_flight_id &&
+      (f.operation_status === 'SCHEDULED' || f.operation_status === 'DELAYED')
+    );
   }
 
   protected passengerTypeLabel(t: FlightPassengerItem['passenger_type']): string {

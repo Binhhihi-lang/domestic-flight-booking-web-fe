@@ -8,7 +8,7 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
-import { Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { MatDialog } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
 import { MatSnackBar } from '@angular/material/snack-bar';
@@ -111,8 +111,34 @@ const OP_STATUS_META: Record<string, { label: string; tone: BadgeTone }> = {
           <option value="DELAYED">Chậm chuyến</option>
           <option value="DEPARTED">Đã cất cánh</option>
           <option value="ARRIVED">Đã hạ cánh</option>
-          <option value="COMPLETED">Hoàn thành</option>
           <option value="CANCELLED">Đã hủy</option>
+        </select>
+
+        <select
+          id="flt-seat-filter"
+          class="flt-select"
+          aria-label="Tình trạng chỗ ngồi"
+          [ngModel]="seatFilter()"
+          (ngModelChange)="seatFilter.set($event); onFilterChange()"
+        >
+          <option value="">Tình trạng chỗ: Tất cả</option>
+          <option value="LOW_SEATS">Sắp hết chỗ (≤20%)</option>
+          <option value="SOLD_OUT">Đã hết chỗ (0 ghế)</option>
+          <option value="AVAILABLE">Còn nhiều chỗ</option>
+        </select>
+
+        <select
+          id="flt-sort"
+          class="flt-select"
+          aria-label="Sắp xếp chuyến bay"
+          [ngModel]="sortBy()"
+          (ngModelChange)="sortBy.set($event); onFilterChange()"
+        >
+          <option value="scheduled_departure,asc">Giờ khởi hành ↑</option>
+          <option value="scheduled_departure,desc">Giờ khởi hành ↓</option>
+          <option value="available_seats,asc">Ghế trống: Ít → Nhiều</option>
+          <option value="occupancy,desc">Tỷ lệ lấp đầy: Cao → Thấp</option>
+          <option value="available_seats,desc">Ghế trống: Nhiều → Ít</option>
         </select>
 
         <app-app-button variant="primary" size="sm" (clicked)="onFilterChange()">
@@ -230,6 +256,16 @@ const OP_STATUS_META: Record<string, { label: string; tone: BadgeTone }> = {
                     </td>
                     <td class="col-actions" (click)="$event.stopPropagation()">
                       <div class="flt-actions">
+                        @if (canOpenSupplementary(row)) {
+                          <a
+                            [routerLink]="['/admin/flights/new']"
+                            [queryParams]="{ parent_id: row.id }"
+                            class="rowbtn rowbtn--accent"
+                            title="Mở chuyến bay bổ sung cùng tuyến & cùng ngày"
+                          >
+                            + Bổ sung
+                          </a>
+                        }
                         <a
                           [routerLink]="['/admin/flights', row.id, 'edit']"
                           class="rowbtn"
@@ -505,6 +541,16 @@ const OP_STATUS_META: Record<string, { label: string; tone: BadgeTone }> = {
       border-color: var(--color-primary-bright);
       color: var(--color-primary);
     }
+    .rowbtn--accent {
+      border-color: var(--color-primary-bright);
+      background: var(--color-primary-soft);
+      color: var(--color-primary);
+    }
+    .rowbtn--accent:hover {
+      background: var(--color-primary);
+      border-color: var(--color-primary);
+      color: var(--color-on-primary);
+    }
     .rowbtn--danger {
       border-color: transparent;
       background: transparent;
@@ -533,6 +579,7 @@ const OP_STATUS_META: Record<string, { label: string; tone: BadgeTone }> = {
 export class AdminFlights {
   private readonly flightService = inject(FlightAdminService);
   private readonly authService = inject(AuthService);
+  private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly dialog = inject(MatDialog);
   private readonly snackBar = inject(MatSnackBar);
@@ -551,10 +598,26 @@ export class AdminFlights {
   protected readonly keyword = signal('');
   protected readonly operationStatus = signal('');
   protected readonly salesStatus = signal('');
+  protected readonly seatFilter = signal('');
+  protected readonly sortBy = signal('scheduled_departure,asc');
 
   private readonly search$ = new Subject<string>();
 
   constructor() {
+    const qp = this.route.snapshot.queryParamMap;
+    if (qp) {
+      const kw = qp.get('keyword');
+      const op = qp.get('operation_status');
+      const sales = qp.get('sales_status');
+      const seat = qp.get('seat_filter');
+      const sort = qp.get('sort');
+      if (kw) this.keyword.set(kw);
+      if (op) this.operationStatus.set(op);
+      if (sales) this.salesStatus.set(sales);
+      if (seat) this.seatFilter.set(seat);
+      if (sort) this.sortBy.set(sort);
+    }
+
     this.search$
       .pipe(debounceTime(300), distinctUntilChanged(), takeUntilDestroyed(this.destroyRef))
       .subscribe(() => {
@@ -600,6 +663,8 @@ export class AdminFlights {
         keyword: this.keyword().trim() || undefined,
         operation_status: this.operationStatus() || undefined,
         sales_status: this.salesStatus() || undefined,
+        seat_filter: this.seatFilter() || undefined,
+        sort: this.sortBy() || undefined,
       })
       .subscribe({
         next: (res) => {
@@ -637,7 +702,23 @@ export class AdminFlights {
     if (avail === undefined || avail === null || cap <= 0) {
       return false;
     }
-    return avail <= Math.ceil(cap * 0.15) || avail <= 5;
+    return avail <= Math.ceil(cap * 0.2) || avail <= 5;
+  }
+
+  protected canOpenSupplementary(row: FlightRecord): boolean {
+    if (row.parent_flight_id) return false;
+    if (row.sales_status !== 'OPEN') return false;
+    if (row.operation_status !== 'SCHEDULED' && row.operation_status !== 'DELAYED') {
+      return false;
+    }
+    return (
+      this.isLowSeats(row) ||
+      this.loadPercentOf(row) >= 75 ||
+      this.seatFilter() === 'LOW_SEATS' ||
+      this.seatFilter() === 'SOLD_OUT' ||
+      this.sortBy() === 'available_seats,asc' ||
+      this.sortBy() === 'occupancy,desc'
+    );
   }
 
   protected opStatusMeta(status: FlightOperationStatus | string): { label: string; tone: BadgeTone } {

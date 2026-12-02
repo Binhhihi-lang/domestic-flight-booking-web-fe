@@ -481,6 +481,14 @@ export const routes: Routes = [
         data: { title: 'Bảng giá chuyến bay' },
       },
       {
+        path: 'flight-fares/:id',
+        loadComponent: () =>
+          import('@features/admin/pages/flight-fares/flight-fare-detail').then(
+            (m) => m.AdminFlightFareDetail,
+          ),
+        data: { title: 'Chi tiết bảng giá chuyến bay' },
+      },
+      {
         path: 'flight-seat-inventory',
         loadComponent: () =>
           import('@features/admin/pages/flight-seat-inventory/flight-seat-inventory').then(

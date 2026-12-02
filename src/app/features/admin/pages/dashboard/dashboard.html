@@ -168,10 +168,131 @@
           </div>
         </app-app-card>
       </div>
+
+      <!-- Chuyến bay đông khách / sắp hết chỗ (Admin) -->
+      <div class="section-block section-block--top">
+        <app-app-card title="Chuyến bay đông khách / Sắp hết chỗ">
+          <a
+            cardActions
+            routerLink="/admin/flights"
+            [queryParams]="{ seat_filter: 'LOW_SEATS', sort: 'available_seats,asc' }"
+            class="head-link"
+          >
+            <app-app-button size="sm" variant="text">Xếp hạng chỗ trống →</app-app-button>
+          </a>
+          @if (highDemandFlights().length === 0) {
+            <p class="empty-note">Hiện chưa có chuyến bay sắp khởi hành nào chạm ngưỡng đông khách.</p>
+          } @else {
+            <div class="tbl-wrap">
+              <table class="tbl">
+                <thead>
+                  <tr>
+                    <th>Số hiệu</th>
+                    <th>Chặng</th>
+                    <th>Hãng</th>
+                    <th>Khởi hành</th>
+                    <th class="num">Ghế trống</th>
+                    <th>Lấp đầy</th>
+                    <th class="rowacts">Thao tác</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (f of highDemandFlights(); track f.flight_id) {
+                    <tr>
+                      <td class="code">
+                        <a [routerLink]="['/admin/flights', f.flight_id]" class="tbl-link">
+                          {{ f.flight_number }}
+                        </a>
+                      </td>
+                      <td>{{ f.route }}</td>
+                      <td>{{ f.airline_name }}</td>
+                      <td class="tabular">{{ formatDateTime(f.scheduled_departure) }}</td>
+                      <td class="num tabular">{{ f.available_seats }} / {{ f.seat_capacity }}</td>
+                      <td><app-status-badge [tone]="fillToneOf(f)" [label]="fillRateOf(f)" /></td>
+                      <td class="rowacts">
+                        <div class="staff-acts">
+                          <a
+                            [routerLink]="['/admin/flights/new']"
+                            [queryParams]="{ parent_id: f.flight_id }"
+                            class="staff-act staff-act--primary"
+                          >
+                            + Mở chuyến bổ sung
+                          </a>
+                          <a [routerLink]="['/admin/flights', f.flight_id]" class="staff-act">Chi tiết</a>
+                        </div>
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          }
+        </app-app-card>
+      </div>
     }
 
     <!-- ===== GIAO DIỆN STAFF ===== -->
     @if (!isAdmin() && operational()) {
+      <div class="section-block">
+        <app-app-card title="Chuyến bay đông khách / Sắp hết chỗ">
+          <a
+            cardActions
+            routerLink="/admin/flights"
+            [queryParams]="{ seat_filter: 'LOW_SEATS', sort: 'available_seats,asc' }"
+            class="head-link"
+          >
+            <app-app-button size="sm" variant="text">Xếp hạng chỗ trống →</app-app-button>
+          </a>
+          @if (highDemandFlights().length === 0) {
+            <p class="empty-note">Hiện chưa có chuyến bay sắp khởi hành nào chạm ngưỡng đông khách.</p>
+          } @else {
+            <div class="tbl-wrap">
+              <table class="tbl">
+                <thead>
+                  <tr>
+                    <th>Số hiệu</th>
+                    <th>Chặng</th>
+                    <th>Hãng</th>
+                    <th>Khởi hành</th>
+                    <th class="num">Ghế trống</th>
+                    <th>Lấp đầy</th>
+                    <th class="rowacts">Thao tác</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (f of highDemandFlights(); track f.flight_id) {
+                    <tr>
+                      <td class="code">
+                        <a [routerLink]="['/admin/flights', f.flight_id]" class="tbl-link">
+                          {{ f.flight_number }}
+                        </a>
+                      </td>
+                      <td>{{ f.route }}</td>
+                      <td>{{ f.airline_name }}</td>
+                      <td class="tabular">{{ formatDateTime(f.scheduled_departure) }}</td>
+                      <td class="num tabular">{{ f.available_seats }} / {{ f.seat_capacity }}</td>
+                      <td><app-status-badge [tone]="fillToneOf(f)" [label]="fillRateOf(f)" /></td>
+                      <td class="rowacts">
+                        <div class="staff-acts">
+                          <a
+                            [routerLink]="['/admin/flights/new']"
+                            [queryParams]="{ parent_id: f.flight_id }"
+                            class="staff-act staff-act--primary"
+                          >
+                            + Mở chuyến bổ sung
+                          </a>
+                          <a [routerLink]="['/admin/flights', f.flight_id]" class="staff-act">Chi tiết</a>
+                        </div>
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          }
+        </app-app-card>
+      </div>
+
       <div class="section-block">
         <app-app-card title="Chuyến cần xử lý">
           <app-status-badge cardActions tone="info" [label]="scheduleFlights().length + ' chuyến'" />
@@ -208,6 +329,15 @@
                     </td>
                     <td class="rowacts">
                       <div class="staff-acts">
+                        @if (canOpenSupplementary(f)) {
+                          <a
+                            [routerLink]="['/admin/flights/new']"
+                            [queryParams]="{ parent_id: f.flight_id }"
+                            class="staff-act staff-act--primary"
+                          >
+                            + Chuyến bổ sung
+                          </a>
+                        }
                         <a [routerLink]="['/admin/flights', f.flight_id]" class="staff-act">Chi tiết</a>
                         <a [routerLink]="['/admin/flights', f.flight_id, 'operation']" class="staff-act">
                           Vận hành
