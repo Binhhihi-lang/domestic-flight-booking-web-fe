@@ -4,6 +4,7 @@ import {
   ElementRef,
   OnDestroy,
   computed,
+  effect,
   inject,
   signal,
   viewChild,
@@ -167,11 +168,20 @@ export class SupportChatInbox implements OnDestroy {
   private remoteTypingTimer: ReturnType<typeof setTimeout> | null = null;
   private localTypingStopTimer: ReturnType<typeof setTimeout> | null = null;
   private isLocalTyping = false;
+  private lastReconnectCount = 0;
 
   constructor() {
     this.chatSocket.connect();
     this.loadConversations();
     this.subscribeQueue();
+
+    effect(() => {
+      const count = this.chatSocket.reconnectedCount();
+      if (count > 0 && count !== this.lastReconnectCount) {
+        this.lastReconnectCount = count;
+        this.syncAfterReconnect();
+      }
+    });
   }
 
   protected selectTab(tab: ChatSupportTab): void {
@@ -696,6 +706,37 @@ export class SupportChatInbox implements OnDestroy {
         this.selectedConversation.set(detail);
         this.upsertConversationInList(detail);
       },
+    });
+  }
+
+  private syncAfterReconnect(): void {
+    this.loadConversations();
+    const conv = this.selectedConversation();
+    if (!conv) {
+      return;
+    }
+    this.refreshSelectedDetail(conv.id);
+    const lastId = this.messages().at(-1)?.id ?? null;
+    this.chatApi.listMessages(conv.id, { page: 1, size: 60, after_id: lastId }).subscribe({
+      next: (page) => {
+        const missed = [...(page.items ?? [])].sort((a, b) => a.id - b.id);
+        if (missed.length === 0) {
+          return;
+        }
+        this.messages.update((list) => {
+          const existingIds = new Set(list.map((m) => m.id));
+          const merged = [...list];
+          for (const item of missed) {
+            if (!existingIds.has(item.id)) {
+              merged.push(item);
+            }
+          }
+          return merged.sort((a, b) => a.id - b.id);
+        });
+        this.markConversationRead(conv.id, missed.at(-1)?.id);
+        this.scrollToBottom();
+      },
+      error: () => undefined,
     });
   }
 

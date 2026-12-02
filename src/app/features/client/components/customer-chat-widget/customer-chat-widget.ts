@@ -19,6 +19,7 @@ import {
   ChatConversation,
   ChatEventMessage,
   ChatMessage,
+  ChatPresence,
 } from '@core/models/chat.model';
 import { AuthService } from '@core/services/auth.service';
 import { BookingFlowService } from '@core/services/booking-flow.service';
@@ -71,6 +72,23 @@ export class CustomerChatWidget implements OnDestroy {
   protected readonly myBookings = signal<BookingSummary[]>([]);
   protected readonly previewImageUrl = signal<string | null>(null);
 
+  protected readonly supportOnline = signal(false);
+  protected readonly onlineStaffCount = signal(0);
+  protected readonly presenceLoaded = signal(false);
+
+  protected readonly presenceLabel = computed(() => {
+    if (!this.presenceLoaded()) {
+      return 'Đang kiểm tra trạng thái trực tuyến...';
+    }
+    if (this.supportOnline()) {
+      const count = this.onlineStaffCount();
+      return count > 0
+        ? `Nhân viên hỗ trợ đang trực tuyến (${count})`
+        : 'Nhân viên hỗ trợ đang trực tuyến';
+    }
+    return 'Hiện ngoài giờ trực — để lại tin nhắn, chúng tôi sẽ phản hồi sớm';
+  });
+
   protected readonly headerSubtitle = computed(() => {
     const conv = this.conversation();
     if (!conv) {
@@ -107,10 +125,12 @@ export class CustomerChatWidget implements OnDestroy {
   });
 
   private convSubscription: Subscription | null = null;
+  private presenceSubscription: Subscription | null = null;
   private remoteTypingTimer: ReturnType<typeof setTimeout> | null = null;
   private localTypingStopTimer: ReturnType<typeof setTimeout> | null = null;
   private isLocalTyping = false;
   private preloadedForUserId: number | null = null;
+  private lastReconnectCount = 0;
 
   constructor() {
     effect(() => {
@@ -126,12 +146,25 @@ export class CustomerChatWidget implements OnDestroy {
         this.typingActorName.set(null);
         this.bookingPickerOpen.set(false);
         this.previewImageUrl.set(null);
+        this.supportOnline.set(false);
+        this.onlineStaffCount.set(0);
+        this.presenceLoaded.set(false);
         return;
       }
 
       if (uid && this.preloadedForUserId !== uid) {
         this.preloadedForUserId = uid;
         this.preloadActiveConversation();
+        this.loadPresence();
+        this.subscribePresence();
+      }
+    });
+
+    effect(() => {
+      const count = this.chatSocket.reconnectedCount();
+      if (count > 0 && count !== this.lastReconnectCount) {
+        this.lastReconnectCount = count;
+        this.syncAfterReconnect();
       }
     });
   }
@@ -552,6 +585,77 @@ export class CustomerChatWidget implements OnDestroy {
     });
   }
 
+  private loadPresence(): void {
+    this.chatApi.getPresence().subscribe({
+      next: (presence) => this.applyPresence(presence),
+      error: () => {
+        this.presenceLoaded.set(true);
+      },
+    });
+  }
+
+  private subscribePresence(): void {
+    this.presenceSubscription?.unsubscribe();
+    this.presenceSubscription = this.chatSocket.watchPresence().subscribe({
+      next: (presence) => this.applyPresence(presence),
+    });
+  }
+
+  private applyPresence(presence: ChatPresence | null | undefined): void {
+    if (!presence) {
+      return;
+    }
+    const count = Math.max(0, presence.online_staff_count ?? 0);
+    const online = Boolean(presence.is_support_online ?? presence.support_online ?? count > 0);
+    this.onlineStaffCount.set(count);
+    this.supportOnline.set(online);
+    this.presenceLoaded.set(true);
+  }
+
+  private syncAfterReconnect(): void {
+    if (!this.isCustomer()) {
+      return;
+    }
+    this.loadPresence();
+    const conv = this.conversation();
+    if (!conv) {
+      return;
+    }
+    const lastId = this.messages().at(-1)?.id ?? null;
+    this.chatApi.getConversationDetail(conv.id).subscribe({
+      next: (detail) => {
+        this.conversation.set(detail);
+        if (!this.isOpen()) {
+          this.unreadCount.set(Math.max(0, detail.unread_customer_count ?? 0));
+        }
+      },
+      error: () => undefined,
+    });
+    this.chatApi.listMessages(conv.id, { page: 1, size: 50, after_id: lastId }).subscribe({
+      next: (page) => {
+        const missed = [...(page.items ?? [])].sort((a, b) => a.id - b.id);
+        if (missed.length === 0) {
+          return;
+        }
+        this.messages.update((list) => {
+          const existingIds = new Set(list.map((m) => m.id));
+          const merged = [...list];
+          for (const item of missed) {
+            if (!existingIds.has(item.id)) {
+              merged.push(item);
+            }
+          }
+          return merged.sort((a, b) => a.id - b.id);
+        });
+        if (this.isOpen()) {
+          this.markConversationRead(conv.id, missed.at(-1)?.id);
+          this.scrollToBottom();
+        }
+      },
+      error: () => undefined,
+    });
+  }
+
   private cleanupRealtime(): void {
     this.stopLocalTyping();
     if (this.remoteTypingTimer !== null) {
@@ -560,5 +664,7 @@ export class CustomerChatWidget implements OnDestroy {
     }
     this.convSubscription?.unsubscribe();
     this.convSubscription = null;
+    this.presenceSubscription?.unsubscribe();
+    this.presenceSubscription = null;
   }
 }

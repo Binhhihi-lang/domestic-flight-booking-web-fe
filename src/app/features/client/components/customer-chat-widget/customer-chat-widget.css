@@ -134,6 +134,35 @@
   color: var(--color-on-dark);
 }
 
+.chat-presence-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px var(--sp-md);
+  background: var(--color-warning-soft);
+  color: var(--color-on-warning-soft);
+  font-size: var(--text-caption);
+  font-weight: 500;
+  border-bottom: 1px solid var(--color-border-soft);
+}
+
+.chat-presence-bar--online {
+  background: var(--color-success-soft);
+  color: var(--color-on-success-soft);
+}
+
+.chat-presence-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--color-warning);
+  flex-shrink: 0;
+}
+
+.chat-presence-bar--online .chat-presence-dot {
+  background: var(--color-success);
+}
+
 .chat-panel__body {
   flex: 1;
   overflow-y: auto;

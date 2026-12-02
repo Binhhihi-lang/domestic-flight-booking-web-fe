@@ -1,5 +1,5 @@
-import { Injectable, OnDestroy, computed, inject, signal } from '@angular/core';
-import { Client, IMessage, StompSubscription } from '@stomp/stompjs';
+import { Injectable, InjectionToken, OnDestroy, computed, inject, signal } from '@angular/core';
+import { Client, IMessage, StompConfig, StompSubscription } from '@stomp/stompjs';
 import { Observable, Subject } from 'rxjs';
 import { environment } from '@env/environment';
 import {
@@ -11,6 +11,16 @@ import {
   SendChatMessageRequest,
 } from '@core/models/chat.model';
 import { TokenService } from '@core/services/token.service';
+
+export type StompClientFactory = (config: StompConfig) => Client;
+
+export const CHAT_STOMP_CLIENT_FACTORY = new InjectionToken<StompClientFactory>(
+  'CHAT_STOMP_CLIENT_FACTORY',
+  {
+    providedIn: 'root',
+    factory: () => (config: StompConfig) => new Client(config),
+  },
+);
 
 interface ActiveSubscriptionEntry {
   destination: string;
@@ -30,6 +40,7 @@ interface ActiveSubscriptionEntry {
 @Injectable({ providedIn: 'root' })
 export class ChatSocketService implements OnDestroy {
   private readonly tokenService = inject(TokenService);
+  private readonly createStompClient = inject(CHAT_STOMP_CLIENT_FACTORY);
 
   private readonly connectionStateSignal = signal<ChatConnectionState>('DISCONNECTED');
   private readonly reconnectedSignal = signal<number>(0);
@@ -74,7 +85,7 @@ export class ChatSocketService implements OnDestroy {
     this.connectionStateSignal.set(this.hasConnectedOnce ? 'RECONNECTING' : 'CONNECTING');
 
     const brokerURL = ChatSocketService.resolveBrokerUrl(environment.apiBaseUrl);
-    const client = new Client({
+    const client = this.createStompClient({
       brokerURL,
       reconnectDelay: 5000,
       heartbeatIncoming: 10000,

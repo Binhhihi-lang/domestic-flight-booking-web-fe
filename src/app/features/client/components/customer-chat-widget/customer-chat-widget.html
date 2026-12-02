@@ -22,6 +22,11 @@
           </button>
         </header>
 
+        <div class="chat-presence-bar" [class.chat-presence-bar--online]="supportOnline()">
+          <span class="chat-presence-dot" aria-hidden="true"></span>
+          <span>{{ presenceLabel() }}</span>
+        </div>
+
         <div #messagesContainer class="chat-panel__body">
           @if (loading()) {
             <div class="chat-panel__state">
