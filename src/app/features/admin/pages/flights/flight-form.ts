@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { MatIconModule } from '@angular/material/icon';
@@ -9,6 +9,11 @@ import {
   FlightDetailRecord,
   FlightOperationStatus,
   FlightSalesStatus,
+  MAX_FLIGHT_DURATION_MINUTES,
+  RouteDurationEstimate,
+  SUPPLEMENTARY_MIN_OCCUPANCY_PERCENT,
+  flightOccupancyPercent,
+  meetsSupplementaryThreshold,
 } from '@core/models/flight.model';
 import { AirlineService } from '@core/services/airline.service';
 import { AircraftService, AirportService } from '@core/services/catalog.service';
@@ -99,6 +104,25 @@ const OP_STATUS_META: Record<string, { label: string; tone: BadgeTone }> = {
             </p>
           </div>
         </div>
+      } @else if (isEdit() && isChildFlight()) {
+        <div class="ff-parent-banner" role="region" aria-label="Thông tin chuyến bay gốc">
+          <div class="ff-parent-banner__icon">
+            <mat-icon aria-hidden="true">flight_takeoff</mat-icon>
+          </div>
+          <div class="ff-parent-banner__body">
+            <div class="ff-parent-banner__title">
+              Chuyến bay bổ sung cho chuyến gốc
+              @if (parentFlightId()) {
+                <a [routerLink]="['/admin/flights', parentFlightId()]" class="ff-op-link">
+                  {{ parentFlightNumber() || ('#' + parentFlightId()) }}
+                </a>
+              }
+            </div>
+            <p class="ff-parent-banner__meta">
+              Hãng khai thác, chặng bay và ngày khởi hành/đến ({{ parentDepDate() }}) được cố định theo chuyến bay gốc.
+            </p>
+          </div>
+        </div>
       }
 
       <div class="ff-card">
@@ -116,11 +140,11 @@ const OP_STATUS_META: Record<string, { label: string; tone: BadgeTone }> = {
             title="Chuyến bay đã khóa chỉnh sửa"
             message="Chuyến bay đã cất cánh, đã hạ cánh hoặc đã hủy nên không thể chỉnh sửa lịch trình. Nếu cần cập nhật trạng thái hạ cánh, vui lòng vào màn Cập nhật vận hành."
           />
-        } @else if (isEdit() && hasBookings()) {
+        } @else if (isEdit() && (salesStatus() === 'OPEN' || hasBookings())) {
           <app-alert
             tone="info"
-            title="Chuyến bay đã phát sinh đặt chỗ"
-            message="Hãng khai thác, sân bay đi/đến và tàu bay được khóa để bảo toàn sơ đồ ghế và đơn đặt vé của hành khách."
+            title="Chuyến bay đang mở bán / đã có đặt chỗ"
+            message="Giờ khởi hành, giờ đến dự kiến, hãng khai thác và chặng bay được khóa để đảm bảo tính chặt chẽ cho vé đã bán. Nếu cần cập nhật tình trạng chậm chuyến / hủy chuyến, vui lòng vào màn Cập nhật vận hành."
           />
         }
 
@@ -229,7 +253,7 @@ const OP_STATUS_META: Record<string, { label: string; tone: BadgeTone }> = {
                 </select>
               </div>
 
-              @if (isSupplementary()) {
+              @if (isChildFlight()) {
                 <div class="ff-field">
                   <label for="ff-dep-date">Ngày khởi hành (cố định theo chuyến gốc) *</label>
                   <input
@@ -248,6 +272,7 @@ const OP_STATUS_META: Record<string, { label: string; tone: BadgeTone }> = {
                     name="supplementary_dep_time"
                     type="time"
                     required
+                    [disabled]="lockSchedule()"
                     [ngModel]="supplementaryDepTime()"
                     (ngModelChange)="onSupplementaryTimeChange($event)"
                   />
@@ -260,25 +285,58 @@ const OP_STATUS_META: Record<string, { label: string; tone: BadgeTone }> = {
                     name="scheduled_departure"
                     type="datetime-local"
                     required
-                    [disabled]="isEdit() && isTerminal()"
+                    [disabled]="lockSchedule()"
                     [ngModel]="scheduledDeparture()"
                     (ngModelChange)="scheduledDeparture.set($event)"
                   />
                 </div>
               }
 
-              <div class="ff-field">
-                <label for="ff-arr-time">Giờ đến dự kiến *</label>
-                <input
-                  id="ff-arr-time"
-                  name="scheduled_arrival"
-                  type="datetime-local"
-                  required
-                  [disabled]="isEdit() && isTerminal()"
-                  [ngModel]="scheduledArrival()"
-                  (ngModelChange)="scheduledArrival.set($event)"
-                />
-              </div>
+              @if (isChildFlight()) {
+                <div class="ff-field">
+                  <label for="ff-arr-time-only">Giờ đến dự kiến (cùng ngày {{ parentDepDate() }}) *</label>
+                  <input
+                    id="ff-arr-time-only"
+                    name="supplementary_arr_time"
+                    type="time"
+                    required
+                    [disabled]="lockSchedule()"
+                    [ngModel]="supplementaryArrTime()"
+                    (ngModelChange)="onSupplementaryArrTimeChange($event)"
+                  />
+                </div>
+              } @else {
+                <div class="ff-field">
+                  <label for="ff-arr-time">Giờ đến dự kiến *</label>
+                  <input
+                    id="ff-arr-time"
+                    name="scheduled_arrival"
+                    type="datetime-local"
+                    required
+                    [disabled]="lockSchedule()"
+                    [ngModel]="scheduledArrival()"
+                    (ngModelChange)="scheduledArrival.set($event)"
+                  />
+                </div>
+              }
+
+              @if (scheduleError()) {
+                <div class="ff-field ff-field--full">
+                  <app-alert
+                    tone="error"
+                    title="Giờ đến không hợp lệ"
+                    [message]="scheduleError()!"
+                  />
+                </div>
+              } @else if (scheduleWarning()) {
+                <div class="ff-field ff-field--full">
+                  <app-alert
+                    tone="warning"
+                    title="Cảnh báo thời gian bay"
+                    [message]="scheduleWarning()!"
+                  />
+                </div>
+              }
 
               <div class="ff-field ff-field--full">
                 <span class="ff-field__label">Trạng thái vận hành &amp; mở bán</span>
@@ -459,6 +517,14 @@ const OP_STATUS_META: Record<string, { label: string; tone: BadgeTone }> = {
         grid-template-columns: 1fr;
       }
     }
+    @media (max-width: 640px) {
+      .ff-parent-banner {
+        flex-direction: column;
+      }
+      .ff-actions {
+        flex-wrap: wrap;
+      }
+    }
     .ff-field {
       display: flex;
       flex-direction: column;
@@ -604,17 +670,72 @@ export class AdminFlightForm {
   protected readonly operationStatus = signal<FlightOperationStatus>('DRAFT');
   protected readonly salesStatus = signal<FlightSalesStatus>('CLOSED');
   protected readonly parentFlightId = signal<number | null>(null);
+  protected readonly parentFlightNumber = signal<string | null>(null);
   protected readonly parentFlight = signal<FlightDetailRecord | null>(null);
   protected readonly hasBookings = signal(false);
   protected readonly isTerminal = signal(false);
+  protected readonly isChildFlight = computed(
+    () => this.isSupplementary() || this.parentFlightId() !== null,
+  );
+  protected readonly lockSchedule = computed(
+    () => this.isEdit() && (this.isTerminal() || this.salesStatus() === 'OPEN' || this.hasBookings()),
+  );
 
   protected readonly parentDepDate = signal('');
   protected readonly supplementaryDepTime = signal('08:30');
+  protected readonly supplementaryArrTime = signal('10:00');
   protected readonly parentDurationMinutes = signal(90);
   protected readonly copyParentFares = signal(true);
+  protected readonly routeDuration = signal<RouteDurationEstimate | null>(null);
+
+  protected readonly flightDurationMinutes = computed(() => {
+    const dep = this.scheduledDeparture();
+    const arr = this.scheduledArrival();
+    if (!dep || !arr) return null;
+    const d1 = new Date(`${dep}:00`);
+    const d2 = new Date(`${arr}:00`);
+    if (Number.isNaN(d1.getTime()) || Number.isNaN(d2.getTime())) return null;
+    return Math.round((d2.getTime() - d1.getTime()) / 60_000);
+  });
+
+  protected readonly scheduleError = computed<string | null>(() => {
+    const dep = this.scheduledDeparture();
+    const arr = this.scheduledArrival();
+    if (!dep || !arr) return null;
+    const depDay = dep.slice(0, 10);
+    const arrDay = arr.slice(0, 10);
+    if (arrDay < depDay) {
+      return 'Ngày đến dự kiến không được trước ngày khởi hành.';
+    }
+    if (arrDay > depDay) {
+      return 'Ngày đến dự kiến phải trùng ngày khởi hành (chuyến bay nội địa không bay qua ngày).';
+    }
+    const mins = this.flightDurationMinutes();
+    if (mins === null) return null;
+    if (mins <= 0) {
+      return 'Giờ đến dự kiến phải sau giờ khởi hành.';
+    }
+    if (mins > MAX_FLIGHT_DURATION_MINUTES) {
+      return `Thời gian bay ${mins} phút vượt quá giới hạn ${MAX_FLIGHT_DURATION_MINUTES} phút (4 giờ) của tuyến nội địa.`;
+    }
+    return null;
+  });
+
+  protected readonly scheduleWarning = computed<string | null>(() => {
+    if (this.scheduleError()) return null;
+    const mins = this.flightDurationMinutes();
+    const est = this.routeDuration();
+    if (mins === null || !est?.warn_minutes || !est.expected_minutes) return null;
+    if (mins > est.warn_minutes) {
+      return `Thời gian bay ${mins} phút vượt thời gian dự kiến của tuyến (khoảng ${est.expected_minutes} phút). Vui lòng kiểm tra xem có nhập nhầm giờ đến không.`;
+    }
+    return null;
+  });
 
   protected readonly lockRouteAndAirline = computed(
-    () => this.isSupplementary() || (this.isEdit() && (this.hasBookings() || this.isTerminal())),
+    () =>
+      this.isChildFlight() ||
+      (this.isEdit() && (this.hasBookings() || this.isTerminal() || this.salesStatus() === 'OPEN')),
   );
 
   private readonly airlinesRes = toSignal(this.airlineService.list({ page: 1, size: 100 }), {
@@ -634,6 +755,23 @@ export class AdminFlightForm {
   protected readonly airports = computed(() => this.airportsRes()?.data.items ?? []);
 
   constructor() {
+    effect(() => {
+      const depId = this.departureAirportId();
+      const arrId = this.arrivalAirportId();
+      if (!depId || !arrId || depId === arrId) {
+        this.routeDuration.set(null);
+        return;
+      }
+      const obs$ = this.flightService.routeDuration?.(depId, arrId);
+      if (!obs$) {
+        this.routeDuration.set(null);
+        return;
+      }
+      obs$.pipe(catchError(() => of(null))).subscribe((res) => {
+        this.routeDuration.set(res?.data ?? null);
+      });
+    });
+
     if (this.editId !== null) {
       this.flightService.getById(this.editId).subscribe({
         next: (res) => {
@@ -648,6 +786,13 @@ export class AdminFlightForm {
           this.operationStatus.set(f.operation_status);
           this.salesStatus.set(f.sales_status);
           this.parentFlightId.set(f.parent_flight_id ?? null);
+          this.parentFlightNumber.set(f.parent_flight_number ?? null);
+          if (f.parent_flight_id) {
+            this.parentDepDate.set(f.scheduled_departure.slice(0, 10));
+            this.supplementaryDepTime.set(f.scheduled_departure.slice(11, 16));
+            this.supplementaryArrTime.set(f.scheduled_arrival.slice(11, 16));
+            this.parentDurationMinutes.set(Math.max(30, f.duration_minutes || 90));
+          }
           this.hasBookings.set((f.passengers?.length ?? 0) > 0);
           this.isTerminal.set(
             f.operation_status === 'DEPARTED' ||
@@ -673,10 +818,26 @@ export class AdminFlightForm {
             this.parentLoadError.set(
               'Chuyến bay này đã là chuyến bổ sung — chỉ được mở chuyến bổ sung từ chuyến bay gốc.',
             );
-          } else if (p.operation_status === 'CANCELLED' || p.operation_status === 'DRAFT') {
+          } else if (
+            p.operation_status === 'CANCELLED' ||
+            p.operation_status === 'DRAFT' ||
+            p.operation_status === 'DEPARTED' ||
+            p.operation_status === 'ARRIVED'
+          ) {
             this.parentLoadError.set(
-              'Chỉ được mở chuyến bổ sung từ chuyến bay gốc đã lên lịch và chưa bị hủy.',
+              'Chỉ được mở chuyến bổ sung từ chuyến bay gốc đã lên lịch, chưa cất cánh và chưa bị hủy.',
             );
+          } else if (p.sales_status !== 'OPEN') {
+            this.parentLoadError.set(
+              'Chuyến bay gốc chưa mở bán — chỉ được mở chuyến bổ sung từ chuyến đang mở bán.',
+            );
+          } else {
+            const totalSeats = p.total_seats || p.seat_capacity || p.aircraft?.seat_capacity || 0;
+            if (!meetsSupplementaryThreshold(totalSeats, p.available_seats)) {
+              this.parentLoadError.set(
+                `Chuyến bay gốc mới lấp đầy ${flightOccupancyPercent(totalSeats, p.available_seats)}% — cần đạt tối thiểu ${SUPPLEMENTARY_MIN_OCCUPANCY_PERCENT}% số ghế mới được mở chuyến bổ sung.`,
+              );
+            }
           }
 
           this.parentFlightId.set(p.id);
@@ -709,6 +870,12 @@ export class AdminFlightForm {
     this.applySupplementarySchedule(this.parentDepDate(), time, this.parentDurationMinutes());
   }
 
+  protected onSupplementaryArrTimeChange(time: string): void {
+    this.supplementaryArrTime.set(time);
+    if (!time || !this.parentDepDate()) return;
+    this.scheduledArrival.set(`${this.parentDepDate()}T${time}`);
+  }
+
   protected opStatusMeta(status: FlightOperationStatus | string): { label: string; tone: BadgeTone } {
     return OP_STATUS_META[status] ?? { label: status, tone: 'neutral' };
   }
@@ -737,8 +904,9 @@ export class AdminFlightForm {
       this.error.set('Sân bay đi và sân bay đến không được trùng nhau');
       return;
     }
-    if (this.scheduledArrival() <= this.scheduledDeparture()) {
-      this.error.set('Giờ đến dự kiến phải sau giờ khởi hành');
+    const schedErr = this.scheduleError();
+    if (schedErr) {
+      this.error.set(schedErr);
       return;
     }
 
@@ -752,7 +920,7 @@ export class AdminFlightForm {
       scheduled_arrival: `${this.scheduledArrival()}:00`,
       operation_status: this.isEdit() ? this.operationStatus() : ('DRAFT' as FlightOperationStatus),
       sales_status: this.isEdit() ? this.salesStatus() : ('CLOSED' as FlightSalesStatus),
-      parent_flight_id: this.isSupplementary() ? this.parentFlightId() : null,
+      parent_flight_id: this.isChildFlight() ? this.parentFlightId() : null,
     };
 
     this.saving.set(true);
@@ -843,7 +1011,12 @@ export class AdminFlightForm {
     if (Number.isNaN(depDate.getTime())) return;
     const arrDate = new Date(depDate.getTime() + durationMinutes * 60_000);
     const pad = (n: number) => String(n).padStart(2, '0');
-    const arrStr = `${arrDate.getFullYear()}-${pad(arrDate.getMonth() + 1)}-${pad(arrDate.getDate())}T${pad(arrDate.getHours())}:${pad(arrDate.getMinutes())}`;
-    this.scheduledArrival.set(arrStr);
+    const clampedSameDay =
+      `${arrDate.getFullYear()}-${pad(arrDate.getMonth() + 1)}-${pad(arrDate.getDate())}` === datePart;
+    const arrTime = clampedSameDay
+      ? `${pad(arrDate.getHours())}:${pad(arrDate.getMinutes())}`
+      : '23:55';
+    this.supplementaryArrTime.set(arrTime);
+    this.scheduledArrival.set(`${datePart}T${arrTime}`);
   }
 }

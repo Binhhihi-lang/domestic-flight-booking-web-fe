@@ -30,8 +30,8 @@ const PARENT_FLIGHT_DETAIL = {
     duration_minutes: 85,
     operation_status: 'SCHEDULED',
     sales_status: 'OPEN',
-    parent_flight_id: null,
-    parent_flight_number: null,
+    parent_flight_id: null as number | null,
+    parent_flight_number: null as string | null,
     total_seats: 180,
     available_seats: 4,
     fares: [],
@@ -48,6 +48,9 @@ describe('AdminFlightForm', () => {
 
   const flightServiceMock = {
     getById: vi.fn(() => of(PARENT_FLIGHT_DETAIL)),
+    routeDuration: vi.fn(() =>
+      of({ code: 1000, message: 'OK', data: { expected_minutes: 120, warn_minutes: 156, max_minutes: 240 } }),
+    ),
     create: vi.fn(() =>
       of({
         code: 1000,
@@ -184,5 +187,125 @@ describe('AdminFlightForm', () => {
       expect.objectContaining({ duration: 8000 }),
     );
     expect(navSpy).toHaveBeenCalledWith(['/admin/flights', 999]);
+  });
+
+  it('chặn giờ đến qua ngày hoặc quá 4 giờ và cảnh báo khi vượt thời gian dự kiến của tuyến', async () => {
+    const fixture = TestBed.createComponent(AdminFlightForm);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const comp = fixture.componentInstance as unknown as {
+      scheduledDeparture: { set(v: string): void };
+      scheduledArrival: { set(v: string): void };
+      scheduleError(): string | null;
+      scheduleWarning(): string | null;
+    };
+
+    // Qua ngày -> chặn
+    comp.scheduledDeparture.set('2026-12-01T22:00');
+    comp.scheduledArrival.set('2026-12-02T00:15');
+    fixture.detectChanges();
+    expect(comp.scheduleError()).toContain('trùng ngày khởi hành');
+
+    // Quá 4 giờ (250 phút) -> chặn
+    comp.scheduledDeparture.set('2026-12-01T08:00');
+    comp.scheduledArrival.set('2026-12-01T12:10');
+    fixture.detectChanges();
+    expect(comp.scheduleError()).toContain('240 phút');
+
+    // Vượt dự kiến 120p (> 156p) nhưng <= 240p -> cảnh báo, không chặn
+    comp.scheduledDeparture.set('2026-12-01T08:00');
+    comp.scheduledArrival.set('2026-12-01T11:00');
+    fixture.detectChanges();
+    expect(comp.scheduleError()).toBeNull();
+    expect(comp.scheduleWarning()).toContain('vượt thời gian dự kiến');
+  });
+
+  it('chặn mở chuyến bổ sung nếu chuyến gốc chưa đạt 95% lấp đầy', async () => {
+    flightServiceMock.getById.mockReturnValueOnce(
+      of({
+        ...PARENT_FLIGHT_DETAIL,
+        data: { ...PARENT_FLIGHT_DETAIL.data, total_seats: 180, available_seats: 30 }, // 83.3%
+      }),
+    );
+    TestBed.overrideProvider(ActivatedRoute, {
+      useValue: {
+        snapshot: {
+          paramMap: convertToParamMap({}),
+          queryParamMap: convertToParamMap({ parent_id: '101' }),
+        },
+      },
+    });
+
+    const fixture = TestBed.createComponent(AdminFlightForm);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('95%');
+  });
+
+  it('sửa chuyến bay bổ sung khóa ngày khởi hành/đến theo chuyến gốc và hiện chú thích chuyến gốc', async () => {
+    flightServiceMock.getById.mockReturnValueOnce(
+      of({
+        ...PARENT_FLIGHT_DETAIL,
+        data: {
+          ...PARENT_FLIGHT_DETAIL.data,
+          id: 205,
+          flight_number: 'VN409_20261205',
+          parent_flight_id: 101,
+          parent_flight_number: 'VN210_20261205',
+          operation_status: 'DRAFT',
+          sales_status: 'CLOSED',
+        },
+      }),
+    );
+    TestBed.overrideProvider(ActivatedRoute, {
+      useValue: {
+        snapshot: {
+          paramMap: convertToParamMap({ id: '205' }),
+          queryParamMap: convertToParamMap({}),
+        },
+      },
+    });
+
+    const fixture = TestBed.createComponent(AdminFlightForm);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.textContent).toContain('Chuyến bay bổ sung cho chuyến gốc');
+    expect(el.textContent).toContain('VN210_20261205');
+    expect((el.querySelector('#ff-dep-date') as HTMLInputElement)?.readOnly).toBe(true);
+    expect(el.querySelector('#ff-dep-time-only')).not.toBeNull();
+    expect(el.querySelector('#ff-arr-time-only')).not.toBeNull();
+  });
+
+  it('sửa chuyến bay đang mở bán (OPEN) khóa giờ khởi hành và giờ đến dự kiến', async () => {
+    flightServiceMock.getById.mockReturnValueOnce(
+      of({
+        ...PARENT_FLIGHT_DETAIL,
+        data: { ...PARENT_FLIGHT_DETAIL.data, id: 101, sales_status: 'OPEN' },
+      }),
+    );
+    TestBed.overrideProvider(ActivatedRoute, {
+      useValue: {
+        snapshot: {
+          paramMap: convertToParamMap({ id: '101' }),
+          queryParamMap: convertToParamMap({}),
+        },
+      },
+    });
+
+    const fixture = TestBed.createComponent(AdminFlightForm);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    expect((el.querySelector('#ff-dep-time') as HTMLInputElement)?.disabled).toBe(true);
+    expect((el.querySelector('#ff-arr-time') as HTMLInputElement)?.disabled).toBe(true);
   });
 });

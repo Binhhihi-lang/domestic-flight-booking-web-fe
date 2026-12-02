@@ -75,7 +75,8 @@ describe('AdminFlights & Staff FlightDetail (Cụm DA2.1 / 3A)', () => {
     expect(text).toContain('Nguyễn Minh Anh');
     expect(text).toContain('DH-1049');
     expect(text).toContain('Bảng giá');
-    expect(text).toContain('Mở chuyến bổ sung');
+    // VN-210 chỉ mới lấp đầy 6/36 (16.7% < 95%) nên không hiện nút Mở chuyến bổ sung
+    expect(text).not.toContain('Mở chuyến bổ sung');
     expect(text).not.toContain('Đã check-in');
   });
 

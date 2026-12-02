@@ -198,18 +198,21 @@
                 </thead>
                 <tbody>
                   @for (f of highDemandFlights(); track f.flight_id) {
-                    <tr>
-                      <td class="code">
-                        <a [routerLink]="['/admin/flights', f.flight_id]" class="tbl-link">
-                          {{ f.flight_number }}
-                        </a>
-                      </td>
+                    <tr
+                      class="tbl-row-link"
+                      tabindex="0"
+                      role="link"
+                      [attr.aria-label]="'Xem chi tiết chuyến bay ' + f.flight_number"
+                      (click)="openFlightDetail(f.flight_id)"
+                      (keydown.enter)="openFlightDetail(f.flight_id)"
+                    >
+                      <td class="code">{{ f.flight_number }}</td>
                       <td>{{ f.route }}</td>
                       <td>{{ f.airline_name }}</td>
                       <td class="tabular">{{ formatDateTime(f.scheduled_departure) }}</td>
                       <td class="num tabular">{{ f.available_seats }} / {{ f.seat_capacity }}</td>
                       <td><app-status-badge [tone]="fillToneOf(f)" [label]="fillRateOf(f)" /></td>
-                      <td class="rowacts">
+                      <td class="rowacts" (click)="$event.stopPropagation()">
                         <div class="staff-acts">
                           <a
                             [routerLink]="['/admin/flights/new']"
@@ -218,7 +221,7 @@
                           >
                             + Mở chuyến bổ sung
                           </a>
-                          <a [routerLink]="['/admin/flights', f.flight_id]" class="staff-act">Chi tiết</a>
+                          <mat-icon class="rowchev" aria-hidden="true">chevron_right</mat-icon>
                         </div>
                       </td>
                     </tr>
@@ -261,18 +264,21 @@
                 </thead>
                 <tbody>
                   @for (f of highDemandFlights(); track f.flight_id) {
-                    <tr>
-                      <td class="code">
-                        <a [routerLink]="['/admin/flights', f.flight_id]" class="tbl-link">
-                          {{ f.flight_number }}
-                        </a>
-                      </td>
+                    <tr
+                      class="tbl-row-link"
+                      tabindex="0"
+                      role="link"
+                      [attr.aria-label]="'Xem chi tiết chuyến bay ' + f.flight_number"
+                      (click)="openFlightDetail(f.flight_id)"
+                      (keydown.enter)="openFlightDetail(f.flight_id)"
+                    >
+                      <td class="code">{{ f.flight_number }}</td>
                       <td>{{ f.route }}</td>
                       <td>{{ f.airline_name }}</td>
                       <td class="tabular">{{ formatDateTime(f.scheduled_departure) }}</td>
                       <td class="num tabular">{{ f.available_seats }} / {{ f.seat_capacity }}</td>
                       <td><app-status-badge [tone]="fillToneOf(f)" [label]="fillRateOf(f)" /></td>
-                      <td class="rowacts">
+                      <td class="rowacts" (click)="$event.stopPropagation()">
                         <div class="staff-acts">
                           <a
                             [routerLink]="['/admin/flights/new']"
@@ -281,7 +287,7 @@
                           >
                             + Mở chuyến bổ sung
                           </a>
-                          <a [routerLink]="['/admin/flights', f.flight_id]" class="staff-act">Chi tiết</a>
+                          <mat-icon class="rowchev" aria-hidden="true">chevron_right</mat-icon>
                         </div>
                       </td>
                     </tr>

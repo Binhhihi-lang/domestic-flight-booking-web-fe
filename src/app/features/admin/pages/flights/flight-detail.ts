@@ -1,14 +1,18 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
+import { MatDialog } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import {
   FlightDetailRecord,
   FlightOperationStatus,
   FlightPassengerItem,
+  MAX_FLIGHT_DURATION_MINUTES,
+  meetsSupplementaryThreshold,
 } from '@core/models/flight.model';
 import { FlightAdminService } from '@core/services/flight-admin.service';
+import { ConfirmDialog, ConfirmDialogData } from '@shared/components/confirm-dialog/confirm-dialog';
 import { EmptyState } from '@shared/components/empty-state/empty-state';
 import { AppAlert } from '@shared/ui/app-alert/app-alert';
 import { SkeletonBlock } from '@shared/ui/skeleton-block/skeleton-block';
@@ -93,7 +97,12 @@ const OP_STATUS_META: Record<string, { label: string; tone: BadgeTone }> = {
               <button
                 type="button"
                 class="fd-btn"
-                [disabled]="togglingSales()"
+                [disabled]="togglingSales() || (f.sales_status !== 'OPEN' && !hasActiveFares(f))"
+                [title]="
+                  f.sales_status !== 'OPEN' && !hasActiveFares(f)
+                    ? 'Cần cấu hình ít nhất 1 dòng bảng giá trước khi mở bán'
+                    : ''
+                "
                 (click)="toggleSales(f)"
               >
                 <mat-icon aria-hidden="true">
@@ -105,6 +114,24 @@ const OP_STATUS_META: Record<string, { label: string; tone: BadgeTone }> = {
                 <mat-icon aria-hidden="true">edit</mat-icon>
                 Sửa chuyến bay
               </a>
+            }
+            @if ((f.supplementary_flights?.length ?? 0) === 1) {
+              <a
+                [routerLink]="['/admin/flights', f.supplementary_flights![0].id]"
+                class="fd-btn"
+              >
+                <mat-icon aria-hidden="true">flight_takeoff</mat-icon>
+                Xem chuyến bổ sung ({{ f.supplementary_flights![0].flight_number }})
+              </a>
+            } @else if ((f.supplementary_flights?.length ?? 0) > 1) {
+              <button
+                type="button"
+                class="fd-btn"
+                (click)="scrollToSupplementary()"
+              >
+                <mat-icon aria-hidden="true">flight_takeoff</mat-icon>
+                Xem {{ f.supplementary_flights!.length }} chuyến bổ sung
+              </button>
             }
             @if (canOpenSupplementary(f)) {
               <a
@@ -142,6 +169,67 @@ const OP_STATUS_META: Record<string, { label: string; tone: BadgeTone }> = {
           <app-skeleton-block height="180px" />
         </div>
       } @else if (flight(); as f) {
+        @if (f.parent_flight_id) {
+          <div class="fd-parent-callout" role="region" aria-label="Thông tin chuyến bay gốc">
+            <div class="fd-parent-callout__info">
+              <mat-icon aria-hidden="true">info</mat-icon>
+              <span>
+                Đây là <strong>chuyến bay bổ sung</strong> cho chuyến bay gốc
+                <strong>{{ f.parent_flight_number || ('#' + f.parent_flight_id) }}</strong>
+                (cùng hãng, cùng chặng và cùng ngày khởi hành).
+              </span>
+            </div>
+            <a [routerLink]="['/admin/flights', f.parent_flight_id]" class="fd-btn">
+              Xem chuyến bay gốc →
+            </a>
+          </div>
+        }
+        @if (!isTerminalStatus(f.operation_status) && f.sales_status !== 'OPEN') {
+          <div class="fd-checklist" role="region" aria-label="Điều kiện mở bán chuyến bay">
+            <div class="fd-checklist__head">
+              <strong>Điều kiện mở bán chuyến bay</strong>
+              <div class="fd-checklist__acts">
+                <a
+                  [routerLink]="['/admin/flight-fares/new']"
+                  [queryParams]="{ flight_id: f.id }"
+                  class="fd-btn"
+                >
+                  <mat-icon aria-hidden="true">add</mat-icon>
+                  Thêm bảng giá nhanh
+                </a>
+                <button
+                  type="button"
+                  class="fd-btn fd-btn--primary"
+                  [disabled]="togglingSales() || !hasActiveFares(f) || !isValidSchedule(f)"
+                  (click)="toggleSales(f)"
+                >
+                  <mat-icon aria-hidden="true">play_circle</mat-icon>
+                  Mở bán ngay
+                </button>
+              </div>
+            </div>
+            <ul class="fd-checklist__items">
+              <li [class.is-done]="hasActiveFares(f)">
+                <mat-icon aria-hidden="true">{{ hasActiveFares(f) ? 'check_circle' : 'radio_button_unchecked' }}</mat-icon>
+                <span>Đã có bảng giá ({{ f.fares?.length ?? 0 }} hạng giá)</span>
+              </li>
+              <li [class.is-done]="hasSeatInventory(f)">
+                <mat-icon aria-hidden="true">{{ hasSeatInventory(f) ? 'check_circle' : 'schedule' }}</mat-icon>
+                <span>
+                  {{
+                    hasSeatInventory(f)
+                      ? 'Đã sinh tồn ghế (' + seatCapacityOf(f) + ' ghế)'
+                      : 'Tồn ghế sẽ tự động sinh khi bấm Mở bán'
+                  }}
+                </span>
+              </li>
+              <li [class.is-done]="isValidSchedule(f)">
+                <mat-icon aria-hidden="true">{{ isValidSchedule(f) ? 'check_circle' : 'error_outline' }}</mat-icon>
+                <span>Giờ bay nội địa hợp lệ ({{ formatDuration(f.duration_minutes) }})</span>
+              </li>
+            </ul>
+          </div>
+        }
         @if (f.status_reason) {
           <app-alert
             [tone]="f.operation_status === 'CANCELLED' ? 'error' : f.operation_status === 'DELAYED' ? 'warning' : 'info'"
@@ -245,7 +333,7 @@ const OP_STATUS_META: Record<string, { label: string; tone: BadgeTone }> = {
         </div>
 
         @if ((f.supplementary_flights?.length ?? 0) > 0) {
-          <div class="fd-card">
+          <div id="supplementary-section" class="fd-card">
             <div class="fd-card__head">
               <h2>Các chuyến bay bổ sung đã mở ({{ f.supplementary_flights!.length }})</h2>
               @if (canOpenSupplementary(f)) {
@@ -268,6 +356,7 @@ const OP_STATUS_META: Record<string, { label: string; tone: BadgeTone }> = {
                     <th class="col-num">Ghế trống</th>
                     <th>Vận hành</th>
                     <th>Mở bán</th>
+                    <th class="col-num">Thao tác</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -294,6 +383,11 @@ const OP_STATUS_META: Record<string, { label: string; tone: BadgeTone }> = {
                           [tone]="sf.sales_status === 'OPEN' ? 'success' : 'neutral'"
                           [label]="sf.sales_status === 'OPEN' ? 'Đang mở bán' : 'Đóng bán'"
                         />
+                      </td>
+                      <td class="col-num">
+                        <a [routerLink]="['/admin/flights', sf.id]" class="fd-btn">
+                          Xem chuyến bổ sung →
+                        </a>
                       </td>
                     </tr>
                   }
@@ -416,6 +510,77 @@ const OP_STATUS_META: Record<string, { label: string; tone: BadgeTone }> = {
       width: 18px;
       height: 18px;
     }
+    .fd-parent-callout {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 14px 18px;
+      border-radius: var(--radius-lg);
+      border: 1px solid var(--color-primary-bright);
+      background: var(--color-primary-soft);
+      color: var(--color-ink);
+      font-size: var(--text-small);
+    }
+    .fd-parent-callout__info {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .fd-parent-callout__info mat-icon {
+      color: var(--color-primary);
+      font-size: 20px;
+      width: 20px;
+      height: 20px;
+      flex-shrink: 0;
+    }
+    .fd-checklist {
+      padding: 16px 18px;
+      border-radius: var(--radius-lg);
+      border: 1px solid var(--color-primary-bright);
+      background: var(--color-primary-soft);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .fd-checklist__head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      color: var(--color-ink);
+    }
+    .fd-checklist__acts {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .fd-checklist__items {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px 24px;
+    }
+    .fd-checklist__items li {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: var(--text-small);
+      color: var(--color-ink-muted);
+    }
+    .fd-checklist__items li mat-icon {
+      font-size: 18px;
+      width: 18px;
+      height: 18px;
+    }
+    .fd-checklist__items li.is-done {
+      color: var(--color-success);
+      font-weight: 600;
+    }
     .fd-summary {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
@@ -488,6 +653,18 @@ const OP_STATUS_META: Record<string, { label: string; tone: BadgeTone }> = {
       color: var(--color-ink);
       font-size: var(--text-small);
     }
+    @media (max-width: 640px) {
+      .fd-pax-filter {
+        width: 100%;
+      }
+      .fd-pax-filter input {
+        min-width: 0;
+        width: 100%;
+      }
+      .fd-head__actions {
+        width: 100%;
+      }
+    }
     .fd-link {
       color: var(--color-primary);
       text-decoration: none;
@@ -529,6 +706,7 @@ const OP_STATUS_META: Record<string, { label: string; tone: BadgeTone }> = {
 export class AdminFlightDetail {
   private readonly route = inject(ActivatedRoute);
   private readonly flightService = inject(FlightAdminService);
+  private readonly dialog = inject(MatDialog);
   private readonly snackBar = inject(MatSnackBar);
 
   protected readonly loading = signal(true);
@@ -585,6 +763,29 @@ export class AdminFlightDetail {
   }
 
   protected toggleSales(f: FlightDetailRecord): void {
+    if (f.sales_status === 'OPEN') {
+      this.executeToggleSales(f);
+      return;
+    }
+    const data: ConfirmDialogData = {
+      title: `Xác nhận mở bán chuyến bay ${f.flight_number}?`,
+      message:
+        'Sau khi mở bán, hãng bay, chặng bay, tàu bay, giờ khởi hành và giờ đến dự kiến sẽ bị KHÓA và không thể chỉnh sửa. Vui lòng kiểm tra kỹ toàn bộ thông tin trước khi xác nhận.',
+      confirmText: 'Xác nhận mở bán',
+      cancelText: 'Kiểm tra lại',
+      tone: 'warn',
+    };
+    this.dialog
+      .open(ConfirmDialog, { data, panelClass: 'vf-confirm-panel' })
+      .afterClosed()
+      .subscribe((ok) => {
+        if (ok) {
+          this.executeToggleSales(f);
+        }
+      });
+  }
+
+  private executeToggleSales(f: FlightDetailRecord): void {
     this.togglingSales.set(true);
     const req$ =
       f.sales_status === 'OPEN'
@@ -620,7 +821,29 @@ export class AdminFlightDetail {
   protected canOpenSupplementary(f: FlightDetailRecord): boolean {
     return (
       !f.parent_flight_id &&
-      (f.operation_status === 'SCHEDULED' || f.operation_status === 'DELAYED')
+      f.sales_status === 'OPEN' &&
+      (f.operation_status === 'SCHEDULED' || f.operation_status === 'DELAYED') &&
+      meetsSupplementaryThreshold(this.seatCapacityOf(f), f.available_seats)
+    );
+  }
+
+  protected hasActiveFares(f: FlightDetailRecord): boolean {
+    return (f.fares?.length ?? 0) > 0;
+  }
+
+  protected hasSeatInventory(f: FlightDetailRecord): boolean {
+    return (f.total_seats ?? 0) > 0;
+  }
+
+  protected scrollToSupplementary(): void {
+    document.getElementById('supplementary-section')?.scrollIntoView({ behavior: 'smooth' });
+  }
+
+  protected isValidSchedule(f: FlightDetailRecord): boolean {
+    return (
+      f.scheduled_departure.slice(0, 10) === f.scheduled_arrival.slice(0, 10) &&
+      f.duration_minutes > 0 &&
+      f.duration_minutes <= MAX_FLIGHT_DURATION_MINUTES
     );
   }
 

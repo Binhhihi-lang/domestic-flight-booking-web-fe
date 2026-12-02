@@ -98,8 +98,7 @@ const SEAT_CLASS_LABELS: Record<SeatClass, string> = {
               Xem chuyến bay
             </a>
             <a
-              routerLink="/admin/flight-fares"
-              [queryParams]="{ flight_id: item.flight_id, edit_id: item.id }"
+              [routerLink]="['/admin/flight-fares', item.id, 'edit']"
               class="ffd-btn ffd-btn--primary"
             >
               <mat-icon aria-hidden="true">edit</mat-icon>

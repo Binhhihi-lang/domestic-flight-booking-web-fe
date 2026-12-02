@@ -481,12 +481,28 @@ export const routes: Routes = [
         data: { title: 'Bảng giá chuyến bay' },
       },
       {
+        path: 'flight-fares/new',
+        loadComponent: () =>
+          import('@features/admin/pages/flight-fares/flight-fare-form').then(
+            (m) => m.AdminFlightFareForm,
+          ),
+        data: { title: 'Thêm dòng bảng giá' },
+      },
+      {
         path: 'flight-fares/:id',
         loadComponent: () =>
           import('@features/admin/pages/flight-fares/flight-fare-detail').then(
             (m) => m.AdminFlightFareDetail,
           ),
         data: { title: 'Chi tiết bảng giá chuyến bay' },
+      },
+      {
+        path: 'flight-fares/:id/edit',
+        loadComponent: () =>
+          import('@features/admin/pages/flight-fares/flight-fare-form').then(
+            (m) => m.AdminFlightFareForm,
+          ),
+        data: { title: 'Sửa dòng bảng giá' },
       },
       {
         path: 'flight-seat-inventory',

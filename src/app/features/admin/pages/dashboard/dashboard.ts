@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { MatIconModule } from '@angular/material/icon';
 import { catchError, of } from 'rxjs';
 import {
@@ -8,6 +8,7 @@ import {
   OperationalDashboard,
   OverviewDashboard,
 } from '@core/models/dashboard.model';
+import { meetsSupplementaryThreshold } from '@core/models/flight.model';
 import { AuthService } from '@core/services/auth.service';
 import { DashboardService } from '@core/services/dashboard.service';
 import { PageHeader } from '@shared/components/page-header/page-header';
@@ -72,6 +73,7 @@ const BOOKING_STATUS_META: Record<string, { label: string; tone: BadgeTone }> = 
 export class AdminDashboard implements OnInit {
   protected readonly authService = inject(AuthService);
   private readonly dashboardService = inject(DashboardService);
+  private readonly router = inject(Router);
 
   protected readonly loading = signal(true);
   protected readonly overview = signal<OverviewDashboard | null>(null);
@@ -267,12 +269,15 @@ export class AdminDashboard implements OnInit {
     return 'success';
   }
 
+  protected openFlightDetail(flightId: number): void {
+    void this.router.navigate(['/admin/flights', flightId]);
+  }
+
   protected canOpenSupplementary(f: FlightOperationItem): boolean {
     return (
       f.sales_status === 'OPEN' &&
       (f.operation_status === 'SCHEDULED' || f.operation_status === 'DELAYED') &&
-      f.seat_capacity > 0 &&
-      f.available_seats <= Math.ceil(f.seat_capacity * 0.2)
+      meetsSupplementaryThreshold(f.seat_capacity, f.available_seats)
     );
   }
 

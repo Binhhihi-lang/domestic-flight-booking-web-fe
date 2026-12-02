@@ -7,12 +7,13 @@ import { mockInterceptor } from '@core/mock/mock.interceptor';
 import { ApiResponse } from '@core/models/api-response.model';
 import { FlightFare } from '@core/models/flight.model';
 import { AdminFlightFareDetail } from '@features/admin/pages/flight-fares/flight-fare-detail';
+import { AdminFlightFareForm } from '@features/admin/pages/flight-fares/flight-fare-form';
 import { AdminFlightFares } from '@features/admin/pages/flight-fares/flight-fares';
 
 describe('AdminFlightFares (Bảng giá chuyến bay — Cụm DA2.2 / 3A)', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [AdminFlightFares, AdminFlightFareDetail],
+      imports: [AdminFlightFares, AdminFlightFareDetail, AdminFlightFareForm],
       providers: [
         provideRouter([]),
         MockRegistry,
@@ -134,5 +135,34 @@ describe('AdminFlightFares (Bảng giá chuyến bay — Cụm DA2.2 / 3A)', () 
     expect(text).toContain('Giá Trẻ em (75%)');
     expect(text).toContain('Giá Em bé (10%)');
     expect(text).toContain('Sửa dòng giá');
+  });
+
+  it('MockRegistry lọc bảng giá theo khoảng ngày (valid_from/valid_to) và trả danh sách chồng lấn phân trang', () => {
+    const registry = new MockRegistry();
+    const invalidRange = registry.resolve(
+      'GET',
+      '/api/admin/flight-fares?valid_from=2026-12-20&valid_to=2026-12-01',
+    ) as ApiResponse<null>;
+    expect(invalidRange.code).toBe(1006);
+
+    const overlaps = registry.resolve(
+      'GET',
+      '/api/admin/flight-fares/overlaps?flight_id=101&fare_class_id=1&effective_from=2026-11-15T00:00:00&effective_to=2026-11-25T23:59:00&page=1&size=5',
+    ) as ApiResponse<{ items: FlightFare[]; pagination: { total_items: number } }>;
+    expect(overlaps.code).toBe(1000);
+    expect(overlaps.data.pagination.total_items).toBeGreaterThanOrEqual(1);
+    expect(overlaps.data.items.length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('AdminFlightFareForm (trang riêng thêm dòng giá) hiển thị cả ô Sao chép từ chuyến bay khác và form nhập thủ công', async () => {
+    const fixture = TestBed.createComponent(AdminFlightFareForm);
+    fixture.detectChanges();
+    await new Promise((r) => setTimeout(r, 400));
+    fixture.detectChanges();
+
+    const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
+    expect(text).toContain('Thêm dòng bảng giá mới');
+    expect(text).toContain('Sao chép từ chuyến bay khác');
+    expect(text).toContain('Nhập thủ công một dòng giá');
   });
 });
