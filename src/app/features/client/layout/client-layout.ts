@@ -8,6 +8,7 @@ import { AuthService } from '@core/services/auth.service';
 import { BrandLogo } from '@shared/components/brand-logo/brand-logo';
 import { NotificationBell } from '@shared/components/notification-bell/notification-bell';
 import { ConfirmDialog } from '@shared/components/confirm-dialog/confirm-dialog';
+import { CustomerChatWidget } from '@features/client/components/customer-chat-widget/customer-chat-widget';
 
 /**
  * Khung trang khách hàng — đồng bộ prototype `customer.html`:
@@ -25,6 +26,7 @@ import { ConfirmDialog } from '@shared/components/confirm-dialog/confirm-dialog'
     MatMenuModule,
     BrandLogo,
     NotificationBell,
+    CustomerChatWidget,
   ],
   templateUrl: './client-layout.html',
   styleUrl: './client-layout.css',

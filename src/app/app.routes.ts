@@ -527,6 +527,14 @@ export const routes: Routes = [
         data: { title: 'Chi tiết đặt chỗ', adminMode: true },
       },
       {
+        path: 'support-chat',
+        loadComponent: () =>
+          import('@features/admin/pages/support-chat/support-chat-inbox').then(
+            (m) => m.SupportChatInbox,
+          ),
+        data: { title: 'Hộp thư hỗ trợ' },
+      },
+      {
         path: 'profile',
         loadComponent: () =>
           import('@features/admin/pages/profile/admin-profile').then((m) => m.AdminProfile),

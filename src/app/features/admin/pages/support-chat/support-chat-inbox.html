@@ -1,0 +1,202 @@
+<div class="inbox-shell">
+  <!-- Cột trái: Danh sách hội thoại -->
+  <aside class="inbox-list-col" aria-label="Danh sách hội thoại hỗ trợ">
+    <div class="inbox-list-header">
+      <div class="inbox-list-title-row">
+        <h2 class="inbox-title">Hộp thư hỗ trợ</h2>
+        <span
+          class="inbox-ws-dot"
+          [class.inbox-ws-dot--on]="chatSocket.connected()"
+          [title]="chatSocket.connected() ? 'Kết nối realtime ổn định' : 'Đang kết nối realtime...'"
+        ></span>
+      </div>
+
+      <div class="inbox-search">
+        <mat-icon>search</mat-icon>
+        <input
+          type="search"
+          placeholder="Tìm theo tên, email, mã vé..."
+          [ngModel]="keyword()"
+          (ngModelChange)="onKeywordChange($event)"
+        />
+      </div>
+
+      <div class="inbox-tabs" role="tablist">
+        @for (tab of tabs; track tab.key) {
+          <button
+            type="button"
+            role="tab"
+            class="inbox-tab"
+            [class.inbox-tab--active]="activeTab() === tab.key"
+            [attr.aria-selected]="activeTab() === tab.key"
+            (click)="selectTab(tab.key)"
+          >
+            {{ tab.label }}
+          </button>
+        }
+      </div>
+    </div>
+
+    <div class="inbox-list-body">
+      @if (loadingList()) {
+        <div class="inbox-empty">
+          <mat-icon class="inbox-spin">sync</mat-icon>
+          <span>Đang tải hội thoại...</span>
+        </div>
+      } @else if (conversations().length === 0) {
+        <div class="inbox-empty">
+          <mat-icon>inbox</mat-icon>
+          <span>Không có hội thoại nào trong mục này.</span>
+        </div>
+      } @else {
+        @for (conv of conversations(); track conv.id) {
+          <button
+            type="button"
+            class="conv-item"
+            [class.conv-item--active]="selectedConversation()?.id === conv.id"
+            (click)="selectConversation(conv)"
+          >
+            <div class="conv-item__top">
+              <span class="conv-item__name">{{ conv.customer_name }}</span>
+              <span class="conv-item__time">{{ formatTime(conv.last_message_at ?? conv.updated_at) }}</span>
+            </div>
+            <p class="conv-item__preview">
+              {{ conv.last_message_preview || 'Chưa có tin nhắn' }}
+            </p>
+            <div class="conv-item__bottom">
+              <span class="status-pill" [attr.data-status]="conv.status">
+                {{ statusLabel(conv.status) }}
+              </span>
+              @if (conv.assigned_staff_name) {
+                <span class="conv-item__staff">{{ conv.assigned_staff_name }}</span>
+              }
+            </div>
+          </button>
+        }
+      }
+    </div>
+  </aside>
+
+  <!-- Cột giữa: Khung chat realtime -->
+  <section class="inbox-chat-col" aria-label="Khung trò chuyện">
+    @if (selectedConversation(); as conv) {
+      <header class="chat-head">
+        <div class="chat-head__info">
+          <h3 class="chat-head__name">{{ conv.customer_name }}</h3>
+          <div class="chat-head__sub">
+            <span class="status-pill" [attr.data-status]="conv.status">
+              {{ statusLabel(conv.status) }}
+            </span>
+            @if (conv.assigned_staff_name) {
+              <span>Phụ trách: <strong>{{ conv.assigned_staff_name }}</strong></span>
+            }
+          </div>
+        </div>
+
+        <div class="chat-head__actions">
+          @if (canAssign()) {
+            <button
+              type="button"
+              class="btn-action btn-action--primary"
+              [disabled]="actionBusy()"
+              (click)="assignSelected()"
+            >
+              <mat-icon>how_to_reg</mat-icon>
+              <span>Tiếp nhận</span>
+            </button>
+          }
+          @if (canRelease()) {
+            <button
+              type="button"
+              class="btn-action"
+              [disabled]="actionBusy()"
+              (click)="releaseSelected()"
+            >
+              <mat-icon>undo</mat-icon>
+              <span>Trả về hàng chờ</span>
+            </button>
+          }
+          @if (canClose()) {
+            <button
+              type="button"
+              class="btn-action btn-action--danger"
+              [disabled]="actionBusy()"
+              (click)="closeSelected()"
+            >
+              <mat-icon>check_circle</mat-icon>
+              <span>Đóng hội thoại</span>
+            </button>
+          }
+        </div>
+      </header>
+
+      <div #messagesContainer class="chat-feed">
+        @if (loadingMessages()) {
+          <div class="inbox-empty">
+            <mat-icon class="inbox-spin">sync</mat-icon>
+            <span>Đang tải tin nhắn...</span>
+          </div>
+        } @else if (messages().length === 0) {
+          <div class="inbox-empty">
+            <mat-icon>chat_bubble_outline</mat-icon>
+            <span>Chưa có tin nhắn nào trong hội thoại này.</span>
+          </div>
+        } @else {
+          @for (msg of messages(); track msg.id) {
+            @if (msg.message_type === 'SYSTEM_NOTICE') {
+              <div class="msg-notice">
+                <span>{{ msg.content }}</span>
+              </div>
+            } @else {
+              <div class="msg-row" [class.msg-row--staff]="isStaffMessage(msg)">
+                @if (msg.sender_name) {
+                  <span class="msg-row__sender">{{ msg.sender_name }}</span>
+                }
+                <div class="msg-row__bubble">
+                  @if (msg.content) {
+                    <p class="msg-row__text">{{ msg.content }}</p>
+                  }
+                </div>
+                <span class="msg-row__time">{{ formatTime(msg.created_at) }}</span>
+              </div>
+            }
+          }
+        }
+      </div>
+
+      <footer class="chat-composer">
+        @if (!canReply()) {
+          <div class="composer-locked">
+            <mat-icon>info</mat-icon>
+            <span>{{ replyBlockedReason() }}</span>
+          </div>
+        } @else {
+          <div class="composer-row">
+            <textarea
+              class="composer-input"
+              rows="2"
+              placeholder="Nhập phản hồi cho khách hàng (Enter để gửi, Shift+Enter xuống dòng)..."
+              [ngModel]="draftText()"
+              (ngModelChange)="draftText.set($event)"
+              (keydown)="onKeydown($event)"
+            ></textarea>
+            <button
+              type="button"
+              class="btn-send"
+              [disabled]="!draftText().trim() || sending()"
+              (click)="sendTextMessage()"
+            >
+              <mat-icon>send</mat-icon>
+              <span>Gửi</span>
+            </button>
+          </div>
+        }
+      </footer>
+    } @else {
+      <div class="inbox-empty inbox-empty--full">
+        <mat-icon>forum</mat-icon>
+        <p>Chọn một hội thoại bên trái để bắt đầu hỗ trợ khách hàng.</p>
+      </div>
+    }
+  </section>
+</div>

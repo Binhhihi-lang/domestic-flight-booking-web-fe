@@ -1,0 +1,104 @@
+@if (isCustomer()) {
+  <div class="chat-widget-root">
+    @if (isOpen()) {
+      <section class="chat-panel" aria-label="Hỗ trợ trực tuyến">
+        <header class="chat-panel__header">
+          <div class="chat-panel__title-wrap">
+            <span class="chat-panel__avatar" aria-hidden="true">
+              <mat-icon>support_agent</mat-icon>
+            </span>
+            <div class="chat-panel__meta">
+              <h3 class="chat-panel__title">Hỗ trợ VinaFly</h3>
+              <p class="chat-panel__subtitle">{{ headerSubtitle() }}</p>
+            </div>
+          </div>
+          <button
+            type="button"
+            class="chat-panel__close"
+            aria-label="Đóng khung chat"
+            (click)="closeWidget()"
+          >
+            <mat-icon>close</mat-icon>
+          </button>
+        </header>
+
+        <div #messagesContainer class="chat-panel__body">
+          @if (loading()) {
+            <div class="chat-panel__state">
+              <mat-icon class="chat-spin">sync</mat-icon>
+              <span>Đang tải hội thoại...</span>
+            </div>
+          } @else if (messages().length === 0) {
+            <div class="chat-panel__welcome">
+              <mat-icon>forum</mat-icon>
+              <p>Xin chào! Bạn cần hỗ trợ về chuyến bay, hành lý hay đổi/hoàn vé?</p>
+              <span>Hãy nhập tin nhắn bên dưới để kết nối với nhân viên hỗ trợ.</span>
+            </div>
+          } @else {
+            @for (msg of messages(); track msg.id) {
+              @if (msg.message_type === 'SYSTEM_NOTICE') {
+                <div class="chat-notice">
+                  <span>{{ msg.content }}</span>
+                </div>
+              } @else {
+                <div class="chat-msg" [class.chat-msg--own]="isOwnMessage(msg)">
+                  @if (!isOwnMessage(msg) && msg.sender_name) {
+                    <span class="chat-msg__sender">{{ msg.sender_name }}</span>
+                  }
+                  <div class="chat-msg__bubble">
+                    @if (msg.content) {
+                      <p class="chat-msg__text">{{ msg.content }}</p>
+                    }
+                  </div>
+                  <span class="chat-msg__time">{{ formatTime(msg.created_at) }}</span>
+                </div>
+              }
+            }
+          }
+        </div>
+
+        <footer class="chat-panel__footer">
+          @if (conversation()?.status === 'CLOSED') {
+            <div class="chat-closed-bar">
+              <span>Hội thoại này đã được đóng.</span>
+              <button type="button" class="chat-reopen-btn" (click)="startNewConversation()">
+                Bắt đầu hội thoại mới
+              </button>
+            </div>
+          } @else {
+            <div class="chat-input-row">
+              <textarea
+                class="chat-input"
+                rows="1"
+                placeholder="Nhập tin nhắn hỗ trợ..."
+                [ngModel]="draftText()"
+                (ngModelChange)="draftText.set($event)"
+                (keydown)="onKeydown($event)"
+              ></textarea>
+              <button
+                type="button"
+                class="chat-send-btn"
+                aria-label="Gửi tin nhắn"
+                [disabled]="!canSend()"
+                (click)="sendTextMessage()"
+              >
+                <mat-icon>send</mat-icon>
+              </button>
+            </div>
+          }
+        </footer>
+      </section>
+    }
+
+    <button
+      type="button"
+      class="chat-fab"
+      [attr.aria-label]="isOpen() ? 'Thu gọn chat hỗ trợ' : 'Mở chat hỗ trợ'"
+      [attr.aria-expanded]="isOpen()"
+      (click)="toggleWidget()"
+    >
+      <mat-icon>{{ isOpen() ? 'keyboard_arrow_down' : 'chat' }}</mat-icon>
+      <span class="chat-fab__label">Hỗ trợ</span>
+    </button>
+  </div>
+}
