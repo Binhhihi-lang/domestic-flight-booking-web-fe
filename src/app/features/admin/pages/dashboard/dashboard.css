@@ -309,6 +309,29 @@
   background: var(--color-surface-alt);
 }
 
+.tbl-row-link {
+  cursor: pointer;
+}
+
+.tbl-row-link:hover {
+  background: var(--color-primary-soft);
+}
+
+.rowchev {
+  font-size: 18px;
+  width: 18px;
+  height: 18px;
+  color: var(--color-ink-subtle);
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease);
+}
+
+.tbl-row-link:hover .rowchev,
+.tbl-row-link:focus-visible .rowchev {
+  opacity: 1;
+  color: var(--color-primary);
+}
+
 .tbl .num {
   text-align: right;
   font-variant-numeric: tabular-nums;

@@ -3,7 +3,11 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { MatIconModule } from '@angular/material/icon';
 import { MatSnackBar } from '@angular/material/snack-bar';
-import { FlightDetailRecord, FlightOperationStatus } from '@core/models/flight.model';
+import {
+  FlightDetailRecord,
+  FlightOperationStatus,
+  MAX_FLIGHT_DURATION_MINUTES,
+} from '@core/models/flight.model';
 import { FlightAdminService } from '@core/services/flight-admin.service';
 import { AppAlert } from '@shared/ui/app-alert/app-alert';
 import { AppButton } from '@shared/ui/app-button/app-button';
@@ -75,6 +79,14 @@ const OP_STATUS_META: Record<string, { label: string; tone: BadgeTone }> = {
             </span>
           </div>
 
+          @if (!isStatusUpdateAllowed(f)) {
+            <app-alert
+              tone="info"
+              title="Chuyến bay chưa mở bán"
+              message="Chỉ chuyến bay đang mở bán mới được cập nhật trạng thái vận hành (Đúng giờ, Chậm chuyến, Đang lên tàu, Đã cất cánh). Bạn vẫn có thể Hủy chuyến bay ở mục bên dưới."
+            />
+          }
+
           <form class="fe-form" (ngSubmit)="save()">
             <div class="fe-grid">
               <div class="fe-field">
@@ -82,7 +94,7 @@ const OP_STATUS_META: Record<string, { label: string; tone: BadgeTone }> = {
                 <select
                   id="fe-op"
                   name="operation_status"
-                  [disabled]="isTerminalStatus(f.operation_status)"
+                  [disabled]="isTerminalStatus(f.operation_status) || !isStatusUpdateAllowed(f)"
                   [ngModel]="operationStatus()"
                   (ngModelChange)="operationStatus.set($event)"
                 >
@@ -96,28 +108,38 @@ const OP_STATUS_META: Record<string, { label: string; tone: BadgeTone }> = {
               </div>
 
               <div class="fe-field">
-                <label for="fe-dep">Giờ khởi hành dự kiến / thực tế *</label>
+                <label for="fe-dep">Giờ khởi hành dự kiến *</label>
                 <input
                   id="fe-dep"
                   name="scheduled_departure"
                   type="datetime-local"
                   required
+                  [disabled]="isScheduleLocked(f)"
                   [ngModel]="scheduledDeparture()"
                   (ngModelChange)="scheduledDeparture.set($event)"
                 />
               </div>
 
               <div class="fe-field">
-                <label for="fe-arr">Giờ đến dự kiến / thực tế *</label>
+                <label for="fe-arr">Giờ đến dự kiến *</label>
                 <input
                   id="fe-arr"
                   name="scheduled_arrival"
                   type="datetime-local"
                   required
+                  [disabled]="isScheduleLocked(f)"
                   [ngModel]="scheduledArrival()"
                   (ngModelChange)="scheduledArrival.set($event)"
                 />
               </div>
+
+              @if (isScheduleLocked(f)) {
+                <div class="fe-field fe-field--full">
+                  <small class="fe-hint">
+                    Chuyến bay đã mở bán hoặc đã có khách đặt — giờ khởi hành và giờ đến dự kiến được khóa, chỉ cập nhật trạng thái vận hành và lý do.
+                  </small>
+                </div>
+              }
 
               <div class="fe-field fe-field--full">
                 <label for="fe-reason">
@@ -467,7 +489,11 @@ export class AdminFlightEdit {
   protected readonly cancelModalError = signal<string | null>(null);
 
   protected readonly allowedNextStatusOptions = computed(() => {
-    const cur = this.flight()?.operation_status ?? 'SCHEDULED';
+    const f = this.flight();
+    const cur = f?.operation_status ?? 'SCHEDULED';
+    if (f && !this.isStatusUpdateAllowed(f)) {
+      return [{ value: cur, label: this.opStatusMeta(cur).label }];
+    }
     const nextMap: Record<string, FlightOperationStatus[]> = {
       DRAFT: ['DRAFT', 'SCHEDULED'],
       SCHEDULED: ['SCHEDULED', 'BOARDING', 'DELAYED'],
@@ -480,6 +506,19 @@ export class AdminFlightEdit {
     const list = nextMap[cur] ?? [cur as FlightOperationStatus];
     return list.map((v) => ({ value: v, label: this.opStatusMeta(v).label }));
   });
+
+  protected isStatusUpdateAllowed(f: FlightDetailRecord): boolean {
+    if (this.isTerminalStatus(f.operation_status)) return false;
+    return f.sales_status === 'OPEN' || f.operation_status === 'DEPARTED';
+  }
+
+  protected isScheduleLocked(f: FlightDetailRecord): boolean {
+    return (
+      this.isTerminalStatus(f.operation_status) ||
+      f.sales_status === 'OPEN' ||
+      (f.passengers?.length ?? 0) > 0
+    );
+  }
 
   protected isTerminalStatus(status: FlightOperationStatus): boolean {
     return status === 'ARRIVED' || status === 'CANCELLED';
@@ -517,6 +556,27 @@ export class AdminFlightEdit {
     this.error.set(null);
     if (this.scheduledArrival() <= this.scheduledDeparture()) {
       this.error.set('Giờ đến phải sau giờ khởi hành');
+      return;
+    }
+    const depDay = this.scheduledDeparture().slice(0, 10);
+    const arrDay = this.scheduledArrival().slice(0, 10);
+    if (arrDay < depDay) {
+      this.error.set('Ngày đến dự kiến không được trước ngày khởi hành');
+      return;
+    }
+    if (arrDay > depDay) {
+      this.error.set('Ngày đến dự kiến phải trùng ngày khởi hành (chuyến nội địa không bay qua ngày)');
+      return;
+    }
+    const diffMins = Math.round(
+      (new Date(`${this.scheduledArrival()}:00`).getTime() -
+        new Date(`${this.scheduledDeparture()}:00`).getTime()) /
+        60_000,
+    );
+    if (diffMins > MAX_FLIGHT_DURATION_MINUTES) {
+      this.error.set(
+        `Thời gian bay ${diffMins} phút vượt quá giới hạn ${MAX_FLIGHT_DURATION_MINUTES} phút của tuyến nội địa`,
+      );
       return;
     }
     const reason = this.statusReason().trim();

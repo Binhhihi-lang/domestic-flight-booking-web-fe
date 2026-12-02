@@ -13,7 +13,11 @@ import { MatDialog } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { Subject, debounceTime, distinctUntilChanged } from 'rxjs';
-import { FlightOperationStatus, FlightRecord } from '@core/models/flight.model';
+import {
+  FlightOperationStatus,
+  FlightRecord,
+  meetsSupplementaryThreshold,
+} from '@core/models/flight.model';
 import { AuthService } from '@core/services/auth.service';
 import { FlightAdminService } from '@core/services/flight-admin.service';
 import { ConfirmDialog, ConfirmDialogData } from '@shared/components/confirm-dialog/confirm-dialog';
@@ -145,6 +149,13 @@ const OP_STATUS_META: Record<string, { label: string; tone: BadgeTone }> = {
           <mat-icon aria-hidden="true">search</mat-icon>
           Tìm
         </app-app-button>
+
+        @if (hasActiveFilters()) {
+          <app-app-button id="flt-clear" variant="ghost" size="sm" (clicked)="clearFilters()">
+            <mat-icon aria-hidden="true">filter_alt_off</mat-icon>
+            Bỏ lọc
+          </app-app-button>
+        }
       </div>
 
       <div class="flt-card">
@@ -198,7 +209,10 @@ const OP_STATUS_META: Record<string, { label: string; tone: BadgeTone }> = {
                         {{ row.flight_number }}
                       </a>
                       @if (row.parent_flight_number) {
-                        <div class="flt-muted">Chuyến gốc: {{ row.parent_flight_number }}</div>
+                        <div class="flt-supp-note">
+                          <span class="flt-supp-badge">Bổ sung</span>
+                          <span>cho {{ row.parent_flight_number }}</span>
+                        </div>
                       }
                     </td>
                     <td>
@@ -385,6 +399,17 @@ const OP_STATUS_META: Record<string, { label: string; tone: BadgeTone }> = {
       font-size: var(--text-small);
       min-width: 170px;
     }
+    @media (max-width: 640px) {
+      .adm-filter--card {
+        padding: var(--sp-md);
+      }
+      .flt-search,
+      .flt-select {
+        flex: 1 1 100%;
+        min-width: 0;
+        width: 100%;
+      }
+    }
     .flt-search input:focus,
     .flt-select:focus {
       outline: none;
@@ -455,6 +480,22 @@ const OP_STATUS_META: Record<string, { label: string; tone: BadgeTone }> = {
       font-size: var(--text-caption);
       color: var(--color-ink-muted);
       margin-top: 2px;
+    }
+    .flt-supp-note {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      margin-top: 4px;
+      font-size: var(--text-caption);
+      color: var(--color-ink-muted);
+    }
+    .flt-supp-badge {
+      padding: 1px 6px;
+      border-radius: 999px;
+      background: var(--color-primary-soft);
+      color: var(--color-primary);
+      font-weight: 700;
+      font-size: 11px;
     }
     .flt-route {
       display: inline-flex;
@@ -600,6 +641,14 @@ export class AdminFlights {
   protected readonly salesStatus = signal('');
   protected readonly seatFilter = signal('');
   protected readonly sortBy = signal('scheduled_departure,asc');
+  protected readonly hasActiveFilters = computed(
+    () =>
+      !!this.keyword().trim() ||
+      !!this.operationStatus() ||
+      !!this.salesStatus() ||
+      !!this.seatFilter() ||
+      this.sortBy() !== 'scheduled_departure,asc',
+  );
 
   private readonly search$ = new Subject<string>();
 
@@ -635,6 +684,17 @@ export class AdminFlights {
 
   protected onFilterChange(): void {
     this.page.set(1);
+    this.load();
+  }
+
+  protected clearFilters(): void {
+    this.keyword.set('');
+    this.operationStatus.set('');
+    this.salesStatus.set('');
+    this.seatFilter.set('');
+    this.sortBy.set('scheduled_departure,asc');
+    this.page.set(1);
+    void this.router.navigate([], { queryParams: {}, replaceUrl: true });
     this.load();
   }
 
@@ -711,14 +771,9 @@ export class AdminFlights {
     if (row.operation_status !== 'SCHEDULED' && row.operation_status !== 'DELAYED') {
       return false;
     }
-    return (
-      this.isLowSeats(row) ||
-      this.loadPercentOf(row) >= 75 ||
-      this.seatFilter() === 'LOW_SEATS' ||
-      this.seatFilter() === 'SOLD_OUT' ||
-      this.sortBy() === 'available_seats,asc' ||
-      this.sortBy() === 'occupancy,desc'
-    );
+    const cap = this.seatCapacityOf(row);
+    const avail = row.available_seats ?? cap;
+    return meetsSupplementaryThreshold(cap, avail);
   }
 
   protected opStatusMeta(status: FlightOperationStatus | string): { label: string; tone: BadgeTone } {
