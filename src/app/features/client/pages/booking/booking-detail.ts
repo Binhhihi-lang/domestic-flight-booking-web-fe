@@ -86,30 +86,54 @@ const moneyFmt = new Intl.NumberFormat('vi-VN');
                 <app-alert
                   tone="warning"
                   title="Đơn đặt chỗ đã được hủy — Không tự động hoàn tiền"
-                  [message]="'Lý do: ' + (b.cancel_reason || 'Theo yêu cầu') + '. Vui lòng liên hệ tổng đài đại lý 1900 1234 hoặc email hotro@vinafly.vn để được hỗ trợ hoàn vé theo quy định hạng vé.'"
+                  [message]="'Lý do hủy: ' + (b.cancel_reason || 'Theo yêu cầu') + (b.cancelled_at ? ' · Thời gian hủy: ' + formatDateTime(b.cancelled_at) : '') + '. Vui lòng liên hệ tổng đài đại lý 1900 1234 hoặc email hotro@vinafly.vn để được hỗ trợ hoàn vé theo quy định hạng vé.'"
                 />
               }
 
               <h3>Chặng bay</h3>
               @for (seg of b.segments; track seg.id) {
-                <div class="bd-seg">
-                  <div>
-                    <strong>
-                      @if (seg.airline_logo_url) {
-                        <img class="bd-logo" [src]="seg.airline_logo_url" [alt]="seg.airline_name" />
-                      }
-                      {{ seg.segment_order === 1 ? 'Chặng đi' : 'Chặng về' }} · {{ seg.flight_number }} · {{ seg.airline_name }}
-                    </strong>
-                    <div>{{ seg.departure_airport_code }} → {{ seg.arrival_airport_code }}</div>
-                    <div class="bd-muted">{{ seg.fare_class_name }} ({{ seatClassLabel(seg.seat_class) }})</div>
-                  </div>
-                  @if (seg.fare_rule; as rule) {
-                    <div class="bd-rule">
-                      <strong>Quy định hoàn vé:</strong>
-                      <span>
-                        {{ rule.is_refundable ? 'Hoàn ' + rule.refund_percent + '% trước ' + (rule.refund_min_hours_before_departure ?? 24) + 'h' : 'Không hỗ trợ hoàn vé' }}
-                      </span>
+                <div class="bd-seg-wrap">
+                  <div class="bd-seg">
+                    <div>
+                      <div class="bd-seg__title-row">
+                        <strong>
+                          @if (seg.airline_logo_url) {
+                            <img class="bd-logo" [src]="seg.airline_logo_url" [alt]="seg.airline_name" />
+                          }
+                          {{ seg.segment_order === 1 ? 'Chặng đi' : 'Chặng về' }} · {{ seg.flight_number }} · {{ seg.airline_name }}
+                        </strong>
+                        @if (seg.operation_status) {
+                          <app-status-badge
+                            data-testid="segment-flight-status"
+                            [tone]="flightStatusTone(seg.operation_status)"
+                            [label]="flightStatusLabel(seg.operation_status)"
+                          />
+                        }
+                      </div>
+                      <div>
+                        {{ seg.departure_airport_code }} → {{ seg.arrival_airport_code }}
+                        <span class="bd-muted">
+                          · {{ formatTime(seg.scheduled_departure) }} – {{ formatTime(seg.scheduled_arrival) }} · {{ formatDate(seg.scheduled_departure) }}
+                        </span>
+                      </div>
+                      <div class="bd-muted">{{ seg.fare_class_name }} ({{ seatClassLabel(seg.seat_class) }})</div>
                     </div>
+                    @if (seg.fare_rule; as rule) {
+                      <div class="bd-rule">
+                        <strong>Quy định hoàn vé:</strong>
+                        <span>
+                          {{ rule.is_refundable ? 'Hoàn ' + rule.refund_percent + '% trước ' + (rule.refund_min_hours_before_departure ?? 24) + 'h' : 'Không hỗ trợ hoàn vé' }}
+                        </span>
+                      </div>
+                    }
+                  </div>
+                  @if (seg.operation_status === 'DELAYED' || seg.operation_status === 'CANCELLED') {
+                    <app-alert
+                      data-testid="segment-status-reason"
+                      [tone]="seg.operation_status === 'CANCELLED' ? 'error' : 'warning'"
+                      [title]="seg.operation_status === 'CANCELLED' ? 'Chuyến bay đã bị hủy' : 'Chuyến bay bị chậm chuyến'"
+                      [message]="seg.status_reason ? 'Lý do: ' + seg.status_reason : 'Vui lòng liên hệ tổng đài 1900 1234 để được hỗ trợ phương án di chuyển.'"
+                    />
                   }
                 </div>
               }
@@ -283,6 +307,11 @@ const moneyFmt = new Intl.NumberFormat('vi-VN');
                   Hạng vé hỗ trợ hoàn <b>{{ rule.refund_percent }}%</b> giá vé cơ bản (trước tối thiểu
                   <b>{{ rule.refund_min_hours_before_departure ?? 24 }} giờ</b> khởi hành).
                 </p>
+                @if (!isWithinRefundDeadline(b)) {
+                  <p class="bd-deadline-warn" data-testid="cancel-overdue-refund-warning">
+                    Đã quá hạn hoàn vé (phải hủy trước tối thiểu {{ refundDeadlineHours(b) }} giờ khởi hành) — tiền hoàn dự kiến: <b>0đ</b>.
+                  </p>
+                }
                 <div class="bd-estimate-rows">
                   <div>
                     <span>Tiền hoàn dự kiến:</span>
@@ -301,13 +330,17 @@ const moneyFmt = new Intl.NumberFormat('vi-VN');
             }
           </div>
 
+          @if (cancelError()) {
+            <app-alert tone="error" title="Thiếu thông tin hủy vé" [message]="cancelError()!" />
+          }
+
           <div class="bd-field">
-            <label for="cancel-reason">Lý do hủy vé</label>
+            <label for="cancel-reason">Lý do hủy vé *</label>
             <textarea
               id="cancel-reason"
               rows="3"
               [ngModel]="cancelReason()"
-              (ngModelChange)="cancelReason.set($event)"
+              (ngModelChange)="cancelReason.set($event); cancelError.set(null)"
               placeholder="VD: Thay đổi kế hoạch di chuyển..."
             ></textarea>
           </div>
@@ -638,6 +671,22 @@ const moneyFmt = new Intl.NumberFormat('vi-VN');
       flex-direction: column;
       gap: var(--sp-xs);
     }
+    .bd-seg-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: var(--sp-xs);
+    }
+    .bd-seg__title-row {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: var(--sp-xs);
+    }
+    .bd-deadline-warn {
+      margin-top: var(--sp-xs);
+      color: var(--color-danger);
+      font-weight: 600;
+    }
     .bd-estimate-rows > div {
       display: flex;
       justify-content: space-between;
@@ -757,6 +806,7 @@ export class BookingDetailPage {
   protected readonly ticketsLoading = signal(false);
   protected readonly showCancelModal = signal(false);
   protected readonly cancelReason = signal('');
+  protected readonly cancelError = signal<string | null>(null);
   protected readonly confirmCancelChecked = signal(false);
   protected readonly cancelling = signal(false);
 
@@ -794,12 +844,14 @@ export class BookingDetailPage {
   protected openCancelModal(): void {
     this.confirmCancelChecked.set(false);
     this.cancelReason.set('');
+    this.cancelError.set(null);
     this.showCancelModal.set(true);
   }
 
   protected closeCancelModal(): void {
     this.showCancelModal.set(false);
     this.confirmCancelChecked.set(false);
+    this.cancelError.set(null);
   }
 
   protected cancelModalRef(b: BookingDetail): string {
@@ -809,9 +861,22 @@ export class BookingDetailPage {
     return b.order_code || `DH-${b.id}`;
   }
 
+  protected refundDeadlineHours(b: BookingDetail): number {
+    return b.segments[0]?.fare_rule?.refund_min_hours_before_departure ?? 24;
+  }
+
+  protected isWithinRefundDeadline(b: BookingDetail): boolean {
+    const depIso = b.segments[0]?.scheduled_departure;
+    if (!depIso) return true;
+    const depMs = new Date(depIso).getTime();
+    if (Number.isNaN(depMs)) return true;
+    const deadlineMs = depMs - this.refundDeadlineHours(b) * 3600_000;
+    return Date.now() <= deadlineMs;
+  }
+
   protected estimatedRefund(b: BookingDetail): number {
     const rule = b.segments[0]?.fare_rule;
-    if (!rule || !rule.is_refundable) return 0;
+    if (!rule || !rule.is_refundable || !this.isWithinRefundDeadline(b)) return 0;
     return Math.round(b.fare_amount * (rule.refund_percent / 100));
   }
 
@@ -821,10 +886,16 @@ export class BookingDetailPage {
 
   protected confirmCancel(id: number): void {
     if (!this.confirmCancelChecked() || this.cancelling()) return;
+    const reason = this.cancelReason().trim();
+    if (!reason) {
+      this.cancelError.set('Vui lòng nhập lý do hủy vé.');
+      return;
+    }
+    this.cancelError.set(null);
     this.cancelling.set(true);
     const req$ = this.isAdminMode()
-      ? this.bookingFlow.cancelAdminBooking(id, this.cancelReason())
-      : this.bookingFlow.cancelMyBooking(id, this.cancelReason());
+      ? this.bookingFlow.cancelAdminBooking(id, reason)
+      : this.bookingFlow.cancelMyBooking(id, reason);
     req$.subscribe({
       next: (res) => {
         this.cancelling.set(false);
@@ -837,6 +908,7 @@ export class BookingDetailPage {
       },
       error: (err: Error) => {
         this.cancelling.set(false);
+        this.cancelError.set(err.message || 'Không thể hủy đơn');
         this.snackBar.open(err.message || 'Không thể hủy đơn', 'Đóng', { duration: 4000 });
       },
     });
@@ -884,6 +956,47 @@ export class BookingDetailPage {
         return 'Hạng nhất';
       default:
         return seatClass;
+    }
+  }
+
+  protected flightStatusLabel(status: string): string {
+    switch (status) {
+      case 'DRAFT':
+        return 'Nháp';
+      case 'SCHEDULED':
+        return 'Đúng giờ';
+      case 'BOARDING':
+        return 'Đang lên tàu';
+      case 'DELAYED':
+        return 'Chậm chuyến';
+      case 'DEPARTED':
+        return 'Đã cất cánh';
+      case 'ARRIVED':
+        return 'Đã hạ cánh';
+      case 'COMPLETED':
+        return 'Hoàn thành';
+      case 'CANCELLED':
+        return 'Đã hủy';
+      default:
+        return status;
+    }
+  }
+
+  protected flightStatusTone(status: string): BadgeTone {
+    switch (status) {
+      case 'SCHEDULED':
+      case 'DEPARTED':
+        return 'info';
+      case 'BOARDING':
+      case 'DELAYED':
+        return 'warning';
+      case 'ARRIVED':
+      case 'COMPLETED':
+        return 'success';
+      case 'CANCELLED':
+        return 'danger';
+      default:
+        return 'neutral';
     }
   }
 

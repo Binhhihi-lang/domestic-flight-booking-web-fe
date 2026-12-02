@@ -58,6 +58,9 @@ describe('Luồng Checkout — Review, Payment & Confirmation (Cụm 5B)', () =>
   ];
 
   const checkoutServiceMock = {
+    getPaymentConfig: vi.fn(() =>
+      of({ code: 1000, message: 'OK', data: { mock_enabled: true } }),
+    ),
     getBookingDetail: vi.fn(() => of({ code: 1000, message: 'OK', data: mockBooking })),
     applyVoucher: vi.fn(() =>
       of({

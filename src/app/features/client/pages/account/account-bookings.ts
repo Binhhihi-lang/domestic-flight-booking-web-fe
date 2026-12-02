@@ -138,7 +138,15 @@ export class AccountBookings implements OnDestroy {
     this.loading.set(true);
     this.bookingFlow.listMyBookings('').subscribe({
       next: (res) => {
-        this.allBookings.set(res.data?.items ?? []);
+        const items = [...(res.data?.items ?? [])].sort((a, b) => {
+          const tA = new Date(a.created_at).getTime();
+          const tB = new Date(b.created_at).getTime();
+          if (!Number.isNaN(tA) && !Number.isNaN(tB) && tA !== tB) {
+            return tB - tA;
+          }
+          return (b.id ?? 0) - (a.id ?? 0);
+        });
+        this.allBookings.set(items);
         this.loadedAt = perfNow();
         this.nowTick.set(perfNow());
         this.loading.set(false);

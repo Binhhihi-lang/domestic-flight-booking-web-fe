@@ -9,6 +9,7 @@ import { BookingCreatePayload } from '@core/models/booking.model';
 import { BaggageOption } from '@core/models/fare-baggage.model';
 import { AuthService } from '@core/services/auth.service';
 import { BookingFlowService, DraftPassenger } from '@core/services/booking-flow.service';
+import { AppAlert } from '@shared/ui/app-alert/app-alert';
 import { AppButton } from '@shared/ui/app-button/app-button';
 import { StatusBadge } from '@shared/ui/status-badge/status-badge';
 
@@ -38,7 +39,7 @@ interface PassengerEditDraft {
 @Component({
   selector: 'app-booking-passengers',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, RouterLink, MatIconModule, AppButton, StatusBadge],
+  imports: [FormsModule, RouterLink, MatIconModule, AppAlert, AppButton, StatusBadge],
   template: `
     <div class="wrap bp-page">
       <nav class="bp-stepper" aria-label="Tiến trình đặt vé">
@@ -373,6 +374,10 @@ interface PassengerEditDraft {
             </button>
           </header>
 
+          @if (modalError()) {
+            <app-alert tone="error" title="Thông tin chưa hợp lệ" [message]="modalError()!" />
+          }
+
           <div class="bp-grid">
             <div class="bp-field bp-field--full">
               <label for="edit-pax-name">Họ và tên *</label>
@@ -402,9 +407,12 @@ interface PassengerEditDraft {
               <input
                 id="edit-pax-dob"
                 type="date"
+                [min]="minBirthDate(draft.passenger_type)"
+                [max]="maxBirthDate(draft.passenger_type)"
                 [ngModel]="draft.birth_date"
                 (ngModelChange)="patchEditDraft('birth_date', $event)"
               />
+              <p class="bp-muted">{{ birthDateHint(draft.passenger_type) }}</p>
             </div>
 
             <div class="bp-field bp-field--full">
@@ -1064,6 +1072,7 @@ interface PassengerEditDraft {
     .bagsplit {
       display: grid;
       grid-template-columns: 220px minmax(0, 1fr);
+      grid-template-rows: minmax(0, 1fr);
       gap: 16px;
       max-height: 62vh;
       overflow: hidden;
@@ -1071,6 +1080,7 @@ interface PassengerEditDraft {
     @media (max-width: 720px) {
       .bagsplit {
         grid-template-columns: 1fr;
+        grid-template-rows: auto minmax(0, 1fr);
         max-height: 70vh;
       }
     }
@@ -1110,6 +1120,9 @@ interface PassengerEditDraft {
       color: var(--color-primary);
     }
     .bagbody {
+      /* min-height:0 để grid item co lại được -> overflow-y mới cuộn được,
+         nếu không danh sách khách thứ 2 trở đi bị .bagsplit overflow:hidden cắt mất. */
+      min-height: 0;
       overflow-y: auto;
       display: flex;
       flex-direction: column;
@@ -1204,6 +1217,7 @@ export class BookingPassengers {
   protected readonly contactEmail = signal(this.authService.currentUser()?.email ?? '');
   protected readonly acceptedTerms = signal(true);
   protected readonly error = signal<string | null>(null);
+  protected readonly modalError = signal<string | null>(null);
   protected readonly submitting = signal(false);
 
   protected readonly editingPax = signal<PassengerEditDraft | null>(null);
@@ -1333,18 +1347,6 @@ export class BookingPassengers {
         this.snackBar.open(message, 'Đóng', { duration: 4500 });
       }
     });
-    this.passengers.update((list) =>
-      list.map((p) => {
-        const isDummyAdult =
-          p.full_name === 'Nguyễn Minh Anh' && p.passport_number === '001195012345';
-        const isDummyChild =
-          p.full_name === 'Nguyễn Bảo An' && p.birth_date === '2019-08-20' && !p.passport_number;
-        if (isDummyAdult || isDummyChild) {
-          return { ...p, full_name: '', birth_date: '', passport_number: '' };
-        }
-        return p;
-      }),
-    );
   }
 
   protected passengerTypeLabel(type: 'ADULT' | 'CHILD' | 'INFANT'): string {
@@ -1361,6 +1363,69 @@ export class BookingPassengers {
     return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
   }
 
+  /** Tuổi đầy đủ theo năm tại ngày hôm nay (null nếu ngày không hợp lệ). */
+  private ageYears(birthDate: string): number | null {
+    if (!birthDate) return null;
+    const parts = birthDate.split('-').map(Number);
+    if (parts.length !== 3 || parts.some((n) => Number.isNaN(n))) return null;
+    const [year, month, day] = parts;
+    const now = new Date();
+    let age = now.getFullYear() - year;
+    const beforeBirthday =
+      now.getMonth() + 1 < month || (now.getMonth() + 1 === month && now.getDate() < day);
+    if (beforeBirthday) age--;
+    return age;
+  }
+
+  private isoDateYearsAgo(years: number, plusDays = 0): string {
+    const d = new Date();
+    d.setFullYear(d.getFullYear() - years);
+    d.setDate(d.getDate() + plusDays);
+    return this.toIsoDate(d);
+  }
+
+  private toIsoDate(d: Date): string {
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    const dd = String(d.getDate()).padStart(2, '0');
+    return `${d.getFullYear()}-${mm}-${dd}`;
+  }
+
+  /** Cận dưới ngày sinh theo loại khách (ADULT ≥12, CHILD 2–11, INFANT <2, tối đa 120 tuổi). */
+  protected minBirthDate(type: 'ADULT' | 'CHILD' | 'INFANT'): string {
+    if (type === 'INFANT') return this.isoDateYearsAgo(2, 1);
+    if (type === 'CHILD') return this.isoDateYearsAgo(12, 1);
+    return this.isoDateYearsAgo(120);
+  }
+
+  /** Cận trên ngày sinh theo loại khách — chặn cả năm sinh vô lý như 1034. */
+  protected maxBirthDate(type: 'ADULT' | 'CHILD' | 'INFANT'): string {
+    if (type === 'INFANT') return this.toIsoDate(new Date());
+    if (type === 'CHILD') return this.isoDateYearsAgo(2);
+    return this.isoDateYearsAgo(12);
+  }
+
+  protected birthDateHint(type: 'ADULT' | 'CHILD' | 'INFANT'): string {
+    if (type === 'INFANT') return 'Em bé: dưới 2 tuổi';
+    if (type === 'CHILD') return 'Trẻ em: từ 2 đến 11 tuổi';
+    return 'Người lớn: từ 12 đến 120 tuổi';
+  }
+
+  /** Trả về thông báo lỗi nếu ngày sinh không khớp loại khách, null nếu hợp lệ. */
+  protected birthDateError(
+    type: 'ADULT' | 'CHILD' | 'INFANT',
+    birthDate: string,
+  ): string | null {
+    if (!birthDate) return 'Vui lòng chọn ngày sinh cho hành khách.';
+    const age = this.ageYears(birthDate);
+    if (age === null) return 'Ngày sinh không hợp lệ.';
+    if (age < 0) return 'Ngày sinh không được ở tương lai.';
+    if (age > 120) return 'Ngày sinh không hợp lệ (tuổi tối đa là 120).';
+    if (type === 'ADULT' && age < 12) return 'Người lớn phải từ 12 tuổi trở lên.';
+    if (type === 'CHILD' && (age < 2 || age >= 12)) return 'Trẻ em phải từ 2 đến 11 tuổi.';
+    if (type === 'INFANT' && age >= 2) return 'Em bé phải dưới 2 tuổi.';
+    return null;
+  }
+
   protected passengerMeta(p: DraftPassenger): string {
     const genderLabel = p.gender === 'FEMALE' ? 'Nữ' : 'Nam';
     const dobLabel = p.birth_date ? this.formatDob(p.birth_date) : 'Chưa có ngày sinh';
@@ -1373,6 +1438,7 @@ export class BookingPassengers {
   }
 
   protected openPassengerModal(pax: DraftPassenger, index: number): void {
+    this.modalError.set(null);
     this.editingPax.set({
       id: pax.id,
       index,
@@ -1391,16 +1457,28 @@ export class BookingPassengers {
     field: K,
     value: PassengerEditDraft[K],
   ): void {
+    this.modalError.set(null);
     this.editingPax.update((d) => (d ? { ...d, [field]: value } : null));
   }
 
   protected closePassengerModal(): void {
+    this.modalError.set(null);
     this.editingPax.set(null);
   }
 
   protected savePassengerModal(): void {
     const draft = this.editingPax();
     if (!draft) return;
+    this.modalError.set(null);
+    if (!draft.full_name.trim()) {
+      this.modalError.set('Vui lòng nhập họ tên hành khách.');
+      return;
+    }
+    const ageError = this.birthDateError(draft.passenger_type, draft.birth_date);
+    if (ageError) {
+      this.modalError.set(ageError);
+      return;
+    }
     this.passengers.update((list) =>
       list.map((p) =>
         p.id === draft.id
@@ -1502,6 +1580,13 @@ export class BookingPassengers {
         'Vui lòng bấm Chỉnh sửa và nhập đầy đủ họ tên, ngày sinh cho tất cả hành khách.',
       );
       return;
+    }
+    for (const pax of paxList) {
+      const ageError = this.birthDateError(pax.passenger_type, pax.birth_date);
+      if (ageError) {
+        this.error.set(ageError);
+        return;
+      }
     }
     if (!this.contactName().trim() || !this.contactEmail().trim() || !this.contactPhone().trim()) {
       this.error.set('Vui lòng nhập đầy đủ họ tên, số điện thoại và email liên hệ.');

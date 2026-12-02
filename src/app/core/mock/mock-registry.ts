@@ -1971,7 +1971,9 @@ export class MockRegistry {
     if (target.status === 'CANCELLED') {
       return businessError('Đơn đặt chỗ đã được hủy trước đó');
     }
-    const reason = ((body ?? {}) as { reason?: string }).reason?.trim() || 'Khách hàng yêu cầu hủy vé';
+    const payload = (body ?? {}) as { reason?: string; cancel_reason?: string };
+    const reason =
+      payload.cancel_reason?.trim() || payload.reason?.trim() || 'Khách hàng yêu cầu hủy vé';
     target.status = 'CANCELLED';
     target.cancelled_at = new Date().toISOString();
     target.cancel_reason = reason;

@@ -34,6 +34,8 @@ export interface BookingSegmentDetail {
   arrival_city_name: string;
   scheduled_departure: string;
   scheduled_arrival: string;
+  operation_status?: string | null;
+  status_reason?: string | null;
   fare_class_id: number;
   fare_class_code: string;
   fare_class_name: string;
@@ -191,6 +193,8 @@ export interface ETicketItem {
   arrival_city_name: string;
   scheduled_departure: string;
   scheduled_arrival: string;
+  operation_status?: string | null;
+  status_reason?: string | null;
   fare_class_code: string;
   fare_class_name: string;
   seat_class: string;
@@ -240,6 +244,8 @@ export interface BookingSegmentSummary {
   arrival_city_name: string;
   scheduled_departure: string;
   scheduled_arrival: string;
+  operation_status?: string | null;
+  status_reason?: string | null;
   fare_class_code: string;
   fare_class_name: string;
   seat_class: string;

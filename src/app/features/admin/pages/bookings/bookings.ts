@@ -73,17 +73,6 @@ const moneyFmt = new Intl.NumberFormat('vi-VN');
           <option value="EXPIRED">Hết hạn</option>
         </select>
 
-        <select
-          class="ab-select"
-          aria-label="Lọc theo kênh đặt"
-          [ngModel]="channel()"
-          (ngModelChange)="channel.set($event); onFilterChange()"
-        >
-          <option value="">Kênh đặt: Tất cả</option>
-          <option value="WEB">Website</option>
-          <option value="COUNTER">Quầy</option>
-        </select>
-
         <app-app-button variant="primary" size="sm" (clicked)="onFilterChange()">
           <mat-icon aria-hidden="true">search</mat-icon>
           Tìm
@@ -364,7 +353,6 @@ export class AdminBookings {
   protected readonly loading = signal(true);
   protected readonly keyword = signal('');
   protected readonly status = signal('');
-  protected readonly channel = signal('');
   protected readonly rows = signal<BookingSummary[]>([]);
 
   protected readonly page = signal(1);

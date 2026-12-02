@@ -1,5 +1,8 @@
 import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 import { AircraftSeat, SeatType } from '@core/models/fleet-news.model';
+import { contrastTextColor, seatTypeColor } from '@core/utils/seat-color';
+
+export { contrastRatio, relativeLuminance } from '@core/utils/seat-color';
 
 /** Một ô trong lưới xem trước. */
 export interface GridCell {
@@ -113,10 +116,11 @@ export class SeatGrid {
   /** Màu nền: ưu tiên `color_hex`, fallback theo `seat_class`. */
   protected cellBackground(seat: AircraftSeat): string {
     const type = this.seatTypeById().get(seat.seat_type_id);
-    if (type?.color_hex) {
-      return type.color_hex;
-    }
-    return this.fallbackColor(type?.seat_class ?? 'ECONOMY');
+    return seatTypeColor(type?.color_hex, type?.seat_class ?? 'ECONOMY');
+  }
+
+  protected fallbackColor(seatClass: SeatType['seat_class']): string {
+    return seatTypeColor(null, seatClass);
   }
 
   private static readonly moneyFmt = new Intl.NumberFormat('vi-VN');
@@ -128,25 +132,7 @@ export class SeatGrid {
 
   /** Màu chữ theo độ tương phản WCAG 2.1 — nền sáng thì chữ tối. */
   protected cellTextColor(seat: AircraftSeat): string {
-    const bg = this.cellBackground(seat);
-    // `var(--...)` không parse được thành hex → đó là các token màu đậm của
-    // design system (accent/danger/primary), chữ trắng mới đọc được.
-    if (!bg.startsWith('#')) {
-      return '#ffffff';
-    }
-    return contrastRatio(bg, '#ffffff') >= 4.5 ? '#ffffff' : '#03121a';
-  }
-
-  /** Màu mặc định theo hạng — dùng cho lưới và legend khi `color_hex` null. */
-  protected fallbackColor(seatClass: SeatType['seat_class']): string {
-    switch (seatClass) {
-      case 'BUSINESS':
-        return 'var(--color-accent)';
-      case 'PREMIUM_ECONOMY':
-        return 'var(--color-warning)';
-      default:
-        return 'var(--color-primary-bright)';
-    }
+    return contrastTextColor(this.cellBackground(seat));
   }
 
   /** Chú thích màu — chỉ loại ghế CÓ MẶT trong sơ đồ đang xem. */
@@ -165,39 +151,4 @@ export class SeatGrid {
       seatTypeId: seat.seat_type_id,
     });
   }
-}
-
-/** Kênh màu [0..255] → độ sáng tuyến tính sRGB (WCAG 2.1). */
-function channelToLinear(value: number): number {
-  const c = value / 255;
-  return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
-}
-
-/** Độ sáng tương đối của màu hex `#RRGGBB` hoặc `#RGB`. */
-export function relativeLuminance(hex: string): number {
-  const m = hex.trim().match(/^#?([0-9a-f]{3}|[0-9a-f]{6})$/i);
-  if (!m) {
-    return 0; // màu CSS khác (var(...)) → coi như tối
-  }
-  const raw = m[1];
-  const full =
-    raw.length === 3
-      ? raw
-          .split('')
-          .map((c) => c + c)
-          .join('')
-      : raw;
-  const r = parseInt(full.slice(0, 2), 16);
-  const g = parseInt(full.slice(2, 4), 16);
-  const b = parseInt(full.slice(4, 6), 16);
-  return 0.2126 * channelToLinear(r) + 0.7152 * channelToLinear(g) + 0.0722 * channelToLinear(b);
-}
-
-/** Tỉ lệ tương phản giữa hai màu hex (WCAG 2.1). */
-export function contrastRatio(a: string, b: string): number {
-  const la = relativeLuminance(a);
-  const lb = relativeLuminance(b);
-  const light = Math.max(la, lb);
-  const dark = Math.min(la, lb);
-  return (light + 0.05) / (dark + 0.05);
 }

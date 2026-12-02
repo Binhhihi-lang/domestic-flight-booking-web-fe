@@ -6,6 +6,7 @@ import { Observable, forkJoin } from 'rxjs';
 import { BookingDetail } from '@core/models/booking.model';
 import { FlightSeatEntry, FlightSeatMap } from '@core/models/flight.model';
 import { SeatClass } from '@core/models/fleet-news.model';
+import { contrastTextColor, seatTypeColor } from '@core/utils/seat-color';
 import {
   BookingFlowService,
   DraftPassenger,
@@ -177,7 +178,7 @@ interface CabinSeatTypeLegend {
               <app-alert
                 tone="info"
                 title="Chưa có ghế mở bán trong khoang này"
-                message="Khoang dịch vụ bạn chọn hiện chưa có ghế khả dụng trên sơ đồ. Bạn có thể tiếp tục để hệ thống tự xếp ghế khi làm thủ tục."
+                message="Khoang dịch vụ bạn chọn hiện chưa có ghế khả dụng trên sơ đồ."
               />
             } @else {
               <div class="bs-cabin-wrap">
@@ -221,7 +222,8 @@ interface CabinSeatTypeLegend {
                                     [class.bs-seat--available]="isAvailable(seat) && !isSelectedByAny(seat.seat_code)"
                                     [class.bs-seat--selected]="isSelectedByAny(seat.seat_code)"
                                     [class.bs-seat--taken]="!isAvailable(seat)"
-                                    [style.--seat-color]="isAvailable(seat) && !isSelectedByAny(seat.seat_code) ? (seat.seat_type.color_hex || null) : null"
+                                    [style.background]="isAvailable(seat) && !isSelectedByAny(seat.seat_code) ? seatColor(seat) : null"
+                                    [style.color]="isAvailable(seat) && !isSelectedByAny(seat.seat_code) ? seatTextColor(seat) : null"
                                     [disabled]="!isAvailable(seat)"
                                     [title]="seatTooltip(seat)"
                                     [attr.aria-label]="'Ghế ' + seat.seat_code + ' ' + cabinLabel(seat.seat_type.seat_class)"
@@ -251,6 +253,9 @@ interface CabinSeatTypeLegend {
           <aside class="bs-card bs-side">
             <h2>Hành khách &amp; ghế đã chọn</h2>
             <p class="bs-muted">Chọn hành khách bên dưới rồi bấm vào ô ghế còn trống trên sơ đồ:</p>
+            <p class="bs-active-pax" data-testid="seat-active-pax">
+              Đang chọn ghế cho: <b>{{ activePassengerName() }}</b>
+            </p>
 
             <div class="bs-pax-list" role="tablist" aria-label="Danh sách hành khách chọn ghế">
               @for (p of passengers(); track p.id; let idx = $index) {
@@ -314,7 +319,17 @@ interface CabinSeatTypeLegend {
               <strong class="tabular">{{ formatMoney(totalSeatSurcharge()) }}</strong>
             </div>
 
-            <app-app-button variant="primary" (clicked)="goNext()">
+            @if (!hasRequiredSeatSelection()) {
+              <p class="bs-seat-required" role="status">
+                Vui lòng chọn ghế cho tất cả hành khách trên các chặng bay trước khi tiếp tục.
+              </p>
+            }
+
+            <app-app-button
+              variant="primary"
+              [disabled]="!hasRequiredSeatSelection()"
+              (clicked)="goNext()"
+            >
               {{ isEditMode() ? 'Lưu thay đổi ghế →' : 'Tiếp tục nhập hành khách →' }}
             </app-app-button>
           </aside>
@@ -410,6 +425,15 @@ interface CabinSeatTypeLegend {
       margin: 4px 0 0;
       font-size: var(--text-small);
       color: var(--color-ink-muted);
+    }
+    .bs-active-pax {
+      margin: 8px 0 0;
+      padding: 8px 12px;
+      border-radius: var(--radius-sm);
+      background: var(--color-surface-alt);
+      border: 1px solid var(--color-border-soft);
+      font-size: var(--text-small);
+      color: var(--color-ink);
     }
     .bs-back {
       display: inline-flex;
@@ -513,12 +537,12 @@ interface CabinSeatTypeLegend {
       border: 1.5px solid var(--color-border);
     }
     .lg--ok {
-      background: var(--color-primary-soft);
-      border-color: var(--color-primary-bright);
+      background: var(--color-surface);
+      border-color: var(--color-ink-subtle);
     }
     .lg--sel {
-      background: var(--color-primary);
-      border-color: var(--color-primary);
+      background: var(--color-success);
+      border-color: var(--color-success);
     }
     .lg--taken {
       background: var(--color-border-soft);
@@ -554,12 +578,8 @@ interface CabinSeatTypeLegend {
       width: 18px;
       height: 18px;
       border-radius: 5px;
-      background: color-mix(
-        in srgb,
-        var(--swatch-color, var(--color-primary-bright)) 20%,
-        var(--color-surface)
-      );
-      border: 2px solid var(--swatch-color, var(--color-primary-bright));
+      background: var(--swatch-color, var(--color-primary-bright));
+      border: 1px solid var(--color-border);
       flex-shrink: 0;
     }
     .bs-type-item__info {
@@ -676,7 +696,7 @@ interface CabinSeatTypeLegend {
       width: 44px;
       height: 38px;
       border-radius: var(--radius-sm);
-      border: 1.5px solid var(--color-border);
+      border: none;
       font-family: var(--font-body);
       font-size: var(--text-caption);
       font-weight: 700;
@@ -688,13 +708,8 @@ interface CabinSeatTypeLegend {
         background-color var(--dur-fast) var(--ease);
     }
     .bs-seat--available {
-      background: color-mix(
-        in srgb,
-        var(--seat-color, var(--color-primary-bright)) 16%,
-        var(--color-surface)
-      );
-      border: 2px solid var(--seat-color, var(--color-primary-bright));
-      color: var(--color-ink);
+      background: var(--color-primary-bright);
+      color: var(--color-on-primary);
     }
     .bs-seat--available:hover:not(:disabled) {
       background: color-mix(
@@ -706,17 +721,25 @@ interface CabinSeatTypeLegend {
       box-shadow: var(--shadow-sm);
     }
     .bs-seat--selected {
-      background: var(--color-primary);
-      border: 2px solid var(--color-primary-hover);
+      background: var(--color-success);
       color: var(--color-on-primary);
-      box-shadow: var(--shadow);
+      outline: 2px solid var(--color-primary);
+      outline-offset: 2px;
     }
     .bs-seat--taken {
       background: var(--color-border-soft);
-      border-color: var(--color-border);
       color: var(--color-ink-subtle);
       cursor: not-allowed;
       opacity: 0.7;
+    }
+    .bs-seat:focus-visible {
+      outline: 2px solid var(--color-primary);
+      outline-offset: 2px;
+    }
+    .bs-seat-required {
+      margin: 0;
+      color: var(--color-danger);
+      font-size: var(--text-small);
     }
     .bs-side {
       display: flex;
@@ -856,6 +879,14 @@ export class BookingSeats {
   protected readonly passengers = this.bookingFlow.draftPassengers;
   protected readonly activePaxId = signal<number>(this.passengers()[0]?.id ?? 1);
 
+  /** Tên hiển thị của hành khách đang được gán ghế. */
+  protected readonly activePassengerName = computed(() => {
+    const list = this.passengers();
+    const index = list.findIndex((p) => p.id === this.activePaxId());
+    const pax = index >= 0 ? list[index] : undefined;
+    return pax?.full_name.trim() || `Hành khách ${index + 1}`;
+  });
+
   /** Đơn đang sửa ghế (khi mở lại từ trang xem lại/chi tiết đơn). */
   protected readonly editBookingId = signal<number | null>(null);
   protected readonly isEditMode = computed(() => this.editBookingId() !== null);
@@ -868,6 +899,15 @@ export class BookingSeats {
       this.bookingFlow.tripType() === 'ROUND_TRIP' &&
       this.bookingFlow.selectedReturnFlight() !== null,
   );
+
+  protected readonly hasRequiredSeatSelection = computed(() => {
+    const needsReturnSeat = this.hasReturnLeg();
+    return this.passengers().every(
+      (passenger) =>
+        passenger.passenger_type === 'INFANT' ||
+        (!!passenger.seat_code && (!needsReturnSeat || !!passenger.return_seat_code)),
+    );
+  });
 
   protected readonly activeFlight = computed(() =>
     this.activeLeg() === 'RETURN'
@@ -937,7 +977,7 @@ export class BookingSeats {
           id: s.seat_type.id,
           name: s.seat_type.seat_type_name,
           code: s.seat_type.seat_type_code,
-          colorHex: s.seat_type.color_hex ?? null,
+          colorHex: seatTypeColor(s.seat_type.color_hex, s.seat_type.seat_class),
           surcharge: s.seat_surcharge,
         });
       }
@@ -968,6 +1008,14 @@ export class BookingSeats {
   protected readonly totalSeatSurcharge = computed(() =>
     this.passengers().reduce((sum, p) => sum + p.seat_surcharge + p.return_seat_surcharge, 0),
   );
+
+  protected seatColor(seat: FlightSeatEntry): string {
+    return seatTypeColor(seat.seat_type.color_hex, seat.seat_type.seat_class);
+  }
+
+  protected seatTextColor(seat: FlightSeatEntry): string {
+    return contrastTextColor(this.seatColor(seat));
+  }
 
   constructor() {
     const bookingIdParam = Number(this.route.snapshot.queryParamMap.get('bookingId') ?? 0);
@@ -1213,6 +1261,20 @@ export class BookingSeats {
       this.bookingFlow.assignSeat(paxId, null, 0, null, leg);
     } else {
       this.bookingFlow.assignSeat(paxId, seat.seat_code, seat.seat_surcharge, seat.id, leg);
+      // Chọn xong cho khách này thì nhảy sang khách kế tiếp chưa có ghế để bấm ghế liên tiếp được.
+      this.advanceToNextPassenger(leg);
+    }
+  }
+
+  /** Chuyển khách đang chọn sang người tiếp theo chưa được gán ghế ở chặng hiện tại. */
+  private advanceToNextPassenger(leg: 'OUTBOUND' | 'RETURN'): void {
+    const next = this.passengers().find(
+      (p) =>
+        p.passenger_type !== 'INFANT' &&
+        (leg === 'RETURN' ? !p.return_seat_code : !p.seat_code),
+    );
+    if (next) {
+      this.activePaxId.set(next.id);
     }
   }
 
@@ -1225,6 +1287,15 @@ export class BookingSeats {
   }
 
   protected goNext(): void {
+    if (!this.hasRequiredSeatSelection()) {
+      this.snackBar.open(
+        'Vui lòng chọn ghế cho tất cả hành khách trên các chặng bay.',
+        'Đóng',
+        { duration: 3000 },
+      );
+      return;
+    }
+
     const bookingId = this.editBookingId();
     if (bookingId) {
       this.saveSeatChanges(bookingId);

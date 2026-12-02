@@ -42,6 +42,11 @@ export class BookingPayment implements OnInit, OnDestroy {
 
   /** Chỉ hiện nút xác nhận nhanh khi môi trường cho phép (dev). */
   protected readonly allowPaymentSimulation = environment.allowPaymentSimulation;
+  /** Backend báo có bật giả lập thanh toán hay không (đúng cả khi chạy bản build production ở local). */
+  protected readonly mockPaymentEnabled = signal(false);
+  protected readonly showSimulation = computed(
+    () => this.allowPaymentSimulation || this.mockPaymentEnabled(),
+  );
 
   protected readonly bookingId = signal<number>(0);
   protected readonly booking = signal<BookingDetail | null>(null);
@@ -69,6 +74,11 @@ export class BookingPayment implements OnInit, OnDestroy {
   private syncTimer: ReturnType<typeof setInterval> | null = null;
 
   ngOnInit(): void {
+    this.checkoutService
+      .getPaymentConfig()
+      .pipe(catchError(() => of(null)))
+      .subscribe((res) => this.mockPaymentEnabled.set(Boolean(res?.data?.mock_enabled)));
+
     const rawParam =
       this.route.snapshot.paramMap.get('id') ??
       this.route.snapshot.queryParamMap.get('bookingId');

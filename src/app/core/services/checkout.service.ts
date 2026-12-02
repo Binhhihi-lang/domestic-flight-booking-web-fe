@@ -37,6 +37,13 @@ export class CheckoutService {
     );
   }
 
+  /** Cấu hình thanh toán của backend — cho biết có bật xác nhận thanh toán nhanh hay không. */
+  getPaymentConfig(): Observable<ApiResponse<{ mock_enabled: boolean }>> {
+    return this.http.get<ApiResponse<{ mock_enabled: boolean }>>(
+      `${this.baseUrl}/payments/config`,
+    );
+  }
+
   createPayment(
     bookingId: number,
     payload: PaymentCreateRequest,

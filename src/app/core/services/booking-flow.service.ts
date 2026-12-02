@@ -116,10 +116,10 @@ export class BookingFlowService {
     {
       id: 1,
       passenger_type: 'ADULT',
-      full_name: 'Nguyễn Minh Anh',
+      full_name: '',
       gender: 'FEMALE',
-      birth_date: '1995-04-12',
-      passport_number: '001195012345',
+      birth_date: '',
+      passport_number: '',
       flight_seat_id: null,
       seat_code: null,
       seat_surcharge: 0,
@@ -133,9 +133,9 @@ export class BookingFlowService {
     {
       id: 2,
       passenger_type: 'CHILD',
-      full_name: 'Nguyễn Bảo An',
+      full_name: '',
       gender: 'MALE',
-      birth_date: '2019-08-20',
+      birth_date: '',
       passport_number: '',
       flight_seat_id: null,
       seat_code: null,
@@ -160,10 +160,10 @@ export class BookingFlowService {
       list.push({
         id: seq++,
         passenger_type: 'ADULT',
-        full_name: i === 0 ? 'Nguyễn Minh Anh' : '',
+        full_name: '',
         gender: i === 0 ? 'FEMALE' : 'MALE',
-        birth_date: '1995-04-12',
-        passport_number: i === 0 ? '001195012345' : '',
+        birth_date: '',
+        passport_number: '',
         flight_seat_id: null,
         seat_code: null,
         seat_surcharge: 0,
@@ -179,9 +179,9 @@ export class BookingFlowService {
       list.push({
         id: seq++,
         passenger_type: 'CHILD',
-        full_name: i === 0 ? 'Nguyễn Bảo An' : '',
+        full_name: '',
         gender: 'MALE',
-        birth_date: '2019-08-20',
+        birth_date: '',
         passport_number: '',
         flight_seat_id: null,
         seat_code: null,
@@ -200,7 +200,7 @@ export class BookingFlowService {
         passenger_type: 'INFANT',
         full_name: '',
         gender: 'FEMALE',
-        birth_date: '2025-05-10',
+        birth_date: '',
         passport_number: '',
         flight_seat_id: null,
         seat_code: null,
@@ -375,7 +375,7 @@ export class BookingFlowService {
   }
 
   listMyBookings(status?: BookingStatus | ''): Observable<ApiResponse<PageData<BookingSummary>>> {
-    let params = new HttpParams();
+    let params = new HttpParams().set('sort', 'created_at,desc');
     if (status) params = params.set('status', status);
     return this.http.get<ApiResponse<PageData<BookingSummary>>>(`${this.baseUrl}/bookings`, {
       params,
@@ -388,7 +388,7 @@ export class BookingFlowService {
 
   cancelMyBooking(id: number, reason: string): Observable<ApiResponse<BookingDetail>> {
     return this.http.post<ApiResponse<BookingDetail>>(`${this.baseUrl}/bookings/${id}/cancel`, {
-      reason,
+      cancel_reason: reason,
     });
   }
 
@@ -414,7 +414,7 @@ export class BookingFlowService {
   cancelAdminBooking(id: number, reason: string): Observable<ApiResponse<BookingDetail>> {
     return this.http.post<ApiResponse<BookingDetail>>(
       `${this.baseUrl}/admin/bookings/${id}/cancel`,
-      { reason },
+      { cancel_reason: reason },
     );
   }
 }
