@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnDestroy, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
 import { MatIconModule } from '@angular/material/icon';
@@ -115,6 +115,16 @@ interface CabinSection {
               variant="ghost"
               size="sm"
               [disabled]="busy()"
+              (clicked)="refreshNow()"
+            >
+              <mat-icon aria-hidden="true">refresh</mat-icon>
+              Làm mới
+            </app-app-button>
+
+            <app-app-button
+              variant="ghost"
+              size="sm"
+              [disabled]="busy()"
               (clicked)="syncFromSeatMap()"
             >
               <mat-icon aria-hidden="true">sync</mat-icon>
@@ -180,7 +190,6 @@ interface CabinSection {
                           <button
                             type="button"
                             class="inv-seat"
-                            [style.--seat-color]="seat.seat_type.color_hex || 'var(--color-primary)'"
                             [class.inv-seat--available]="seat.status === 'AVAILABLE'"
                             [class.inv-seat--held]="seat.status === 'HOLD' || seat.status === 'HELD'"
                             [class.inv-seat--booked]="seat.status === 'BOOKED'"
@@ -545,7 +554,6 @@ interface CabinSection {
       flex-shrink: 0;
     }
     .inv-seat {
-      --seat-color: var(--color-primary);
       width: 44px;
       height: 38px;
       border-radius: var(--radius-sm);
@@ -559,9 +567,9 @@ interface CabinSection {
       transform: translateY(-1px);
     }
     .inv-seat--available {
-      background: color-mix(in srgb, var(--seat-color) 14%, var(--color-surface));
-      border-color: var(--seat-color);
-      color: var(--color-ink);
+      background: var(--color-success-soft);
+      border-color: var(--color-success);
+      color: var(--color-on-success-soft);
     }
     .inv-seat--held {
       background: var(--color-warning-soft);
@@ -659,11 +667,14 @@ interface CabinSection {
     }
   `,
 })
-export class AdminFlightSeatInventory {
+export class AdminFlightSeatInventory implements OnDestroy {
   private readonly route = inject(ActivatedRoute);
   private readonly flightService = inject(FlightAdminService);
   private readonly inventoryService = inject(SeatInventoryService);
   private readonly snackBar = inject(MatSnackBar);
+
+  private pollTimer: ReturnType<typeof setInterval> | null = null;
+  private refreshingSilently = false;
 
   private readonly routeIdRaw =
     this.route.snapshot.paramMap.get('id') ?? this.route.snapshot.queryParamMap.get('flight_id');
@@ -733,6 +744,41 @@ export class AdminFlightSeatInventory {
     } else {
       this.loadFirstAvailableFlight();
     }
+    // Tự động đồng bộ trạng thái tồn ghế mỗi 10 giây khi tab đang mở để bám sát thao tác giữ/đặt ghế của khách
+    this.pollTimer = setInterval(() => {
+      const fid = this.selectedFlightId();
+      const visible = typeof document === 'undefined' || document.visibilityState === 'visible';
+      if (fid && visible && !this.busy() && !this.loading()) {
+        this.refreshSeatMapSilently(fid);
+      }
+    }, 10_000);
+  }
+
+  ngOnDestroy(): void {
+    if (this.pollTimer !== null) {
+      clearInterval(this.pollTimer);
+      this.pollTimer = null;
+    }
+  }
+
+  protected refreshNow(): void {
+    const fid = this.selectedFlightId();
+    if (!fid || this.busy()) return;
+    this.refreshSeatMapSilently(fid);
+  }
+
+  private refreshSeatMapSilently(flightId: number): void {
+    if (this.refreshingSilently) return;
+    this.refreshingSilently = true;
+    this.inventoryService.getSeatMap(flightId).subscribe({
+      next: (res) => {
+        this.seatMap.set(res.data);
+        this.refreshingSilently = false;
+      },
+      error: () => {
+        this.refreshingSilently = false;
+      },
+    });
   }
 
   private loadFirstAvailableFlight(): void {
@@ -848,6 +894,7 @@ export class AdminFlightSeatInventory {
       error: (err: Error) => {
         this.busy.set(false);
         this.snackBar.open(err.message || 'Không thể khóa ghế', 'Đóng', { duration: 4000 });
+        this.loadSeatMap(flightId);
       },
     });
   }
@@ -865,6 +912,7 @@ export class AdminFlightSeatInventory {
       error: (err: Error) => {
         this.busy.set(false);
         this.snackBar.open(err.message || 'Không thể mở khóa ghế', 'Đóng', { duration: 4000 });
+        this.loadSeatMap(flightId);
       },
     });
   }

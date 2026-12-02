@@ -130,6 +130,13 @@ const OP_STATUS_META: Record<string, { label: string; tone: BadgeTone }> = {
           <app-skeleton-block height="180px" />
         </div>
       } @else if (flight(); as f) {
+        @if (f.status_reason) {
+          <app-alert
+            [tone]="f.operation_status === 'CANCELLED' ? 'error' : f.operation_status === 'DELAYED' ? 'warning' : 'info'"
+            [title]="f.operation_status === 'CANCELLED' ? 'Lý do hủy chuyến' : f.operation_status === 'DELAYED' ? 'Lý do chậm chuyến' : 'Ghi chú vận hành'"
+            [message]="f.status_reason"
+          />
+        }
         <div class="fd-summary">
           <div class="fd-stat">
             <span class="fd-stat__label">Chặng bay</span>

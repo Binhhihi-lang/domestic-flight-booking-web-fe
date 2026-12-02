@@ -204,8 +204,8 @@
 
 .fr__top {
   display: grid;
-  grid-template-columns: 198px 1fr auto;
-  gap: 20px;
+  grid-template-columns: minmax(210px, 240px) 1fr auto;
+  gap: 16px;
   align-items: center;
 }
 
@@ -250,14 +250,31 @@
   min-width: 0;
 }
 
-.fr__aln small {
-  display: block;
+.fr__al-name {
+  overflow-wrap: anywhere;
+}
+
+.fr__al-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 5px;
   font-size: 11.5px;
   font-weight: 500;
   color: var(--color-ink-subtle);
   font-variant-numeric: tabular-nums;
-  margin-top: 2px;
+  margin-top: 3px;
+  line-height: 1.35;
+}
+
+.fr__fnum {
   white-space: nowrap;
+  font-weight: 600;
+  color: var(--color-ink-muted);
+}
+
+.fr__model {
+  overflow-wrap: anywhere;
 }
 
 .fr__times {
@@ -602,9 +619,13 @@
   align-items: flex-start;
   gap: 12px;
 }
+.fr-modal__head > div {
+  min-width: 0;
+}
 .fr-modal__head h2 {
   margin: 0;
   font-size: var(--text-h2);
+  overflow-wrap: anywhere;
 }
 .fr-muted {
   margin: 4px 0 0;
@@ -821,7 +842,8 @@ button.fr-leg-step {
   transition: all var(--dur-fast) var(--ease);
 }
 
-.cabtab:hover {
+.cabtab:not(.cabtab--active):hover {
+  background: var(--color-primary-soft);
   border-color: var(--color-primary-bright);
   color: var(--color-primary);
 }
@@ -829,6 +851,12 @@ button.fr-leg-step {
 .cabtab--active {
   background: var(--color-primary);
   border-color: var(--color-primary);
+  color: var(--color-on-primary);
+}
+
+.cabtab--active:hover {
+  background: var(--color-primary-hover);
+  border-color: var(--color-primary-hover);
   color: var(--color-on-primary);
 }
 

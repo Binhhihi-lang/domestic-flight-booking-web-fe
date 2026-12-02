@@ -58,19 +58,28 @@ import { SkeletonBlock } from '@shared/ui/skeleton-block/skeleton-block';
         } @else {
           <form class="ff-form" (ngSubmit)="submit()">
             <div class="ff-grid">
-              <div class="ff-field">
-                <label for="ff-number">Số hiệu chuyến bay *</label>
-                <input
-                  id="ff-number"
-                  name="flight_number"
-                  type="text"
-                  required
-                  maxlength="20"
-                  [ngModel]="flightNumber()"
-                  (ngModelChange)="flightNumber.set($event)"
-                  placeholder="VD: VN-210"
-                />
-              </div>
+              @if (isEdit()) {
+                <div class="ff-field">
+                  <label for="ff-number">Số hiệu chuyến bay</label>
+                  <input
+                    id="ff-number"
+                    name="flight_number"
+                    type="text"
+                    maxlength="20"
+                    readonly
+                    [ngModel]="flightNumber()"
+                  />
+                </div>
+              } @else {
+                <div class="ff-field ff-field--generated-number">
+                  <span class="ff-field__label">Số hiệu chuyến bay</span>
+                  <p class="ff-hint">
+                    Hệ thống tự sinh khi lưu theo quy ước
+                    <b>&lt;mã hãng&gt;&lt;STT&gt;_yyyyMMdd</b>
+                    — ví dụ <b>9G401_20260701</b>.
+                  </p>
+                </div>
+              }
 
               <div class="ff-field">
                 <label for="ff-airline">Hãng hàng không *</label>
@@ -303,6 +312,14 @@ import { SkeletonBlock } from '@shared/ui/skeleton-block/skeleton-block';
       font-weight: 600;
       color: var(--color-ink);
     }
+    .ff-field__label {
+      font-size: var(--text-small);
+      font-weight: 600;
+      color: var(--color-ink);
+    }
+    .ff-field--generated-number {
+      grid-column: 1 / -1;
+    }
     .ff-field input,
     .ff-field select {
       height: 42px;
@@ -312,6 +329,21 @@ import { SkeletonBlock } from '@shared/ui/skeleton-block/skeleton-block';
       background: var(--color-surface);
       color: var(--color-ink);
       font-size: var(--text-small);
+    }
+    .ff-field input[readonly] {
+      background: var(--color-surface-alt);
+      color: var(--color-ink-muted);
+    }
+    .ff-hint {
+      margin: 0;
+      min-height: 42px;
+      padding: 8px 12px;
+      border: 1px dashed var(--color-border);
+      border-radius: var(--radius-sm);
+      background: var(--color-surface-alt);
+      color: var(--color-ink-muted);
+      font-size: var(--text-small);
+      line-height: 1.45;
     }
     .ff-actions {
       display: flex;
@@ -407,7 +439,7 @@ export class AdminFlightForm {
 
   protected submit(): void {
     this.error.set(null);
-    if (!this.flightNumber().trim()) {
+    if (this.isEdit() && !this.flightNumber().trim()) {
       this.error.set('Số hiệu chuyến bay không được để trống');
       return;
     }
@@ -421,7 +453,8 @@ export class AdminFlightForm {
     }
 
     const payload = {
-      flight_number: this.flightNumber().trim().toUpperCase(),
+      // Tạo mới: bỏ trống để backend tự sinh số hiệu; sửa: giữ nguyên số hiệu hiện tại.
+      flight_number: this.isEdit() ? this.flightNumber().trim().toUpperCase() : null,
       airline_id: this.airlineId(),
       aircraft_id: this.aircraftId(),
       departure_airport_id: this.departureAirportId(),

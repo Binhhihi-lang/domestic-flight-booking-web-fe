@@ -252,8 +252,12 @@
                 </div>
               }
               <div class="fr__aln">
-                {{ f.airline.airline_name }}
-                <small>{{ f.flight_number }} · {{ f.aircraft.model }}</small>
+                <div class="fr__al-name">{{ f.airline.airline_name }}</div>
+                <div class="fr__al-meta">
+                  <span class="fr__fnum">{{ f.flight_number }}</span>
+                  <span class="fr__dot" aria-hidden="true">·</span>
+                  <span class="fr__model">{{ f.aircraft.model }}</span>
+                </div>
               </div>
             </div>
 

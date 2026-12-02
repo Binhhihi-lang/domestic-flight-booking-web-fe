@@ -506,11 +506,13 @@ export class FlightResults implements OnInit {
   }
 
   protected refundPolicyLabel(fare: FlightFareOption): string {
-    if (fare.refund_description) return fare.refund_description;
-    if (fare.is_refundable) {
-      return `Hoàn ${fare.refund_percent}% trước ${fare.refund_min_hours_before_departure ?? 24}h`;
-    }
-    return 'Không hoàn vé';
+    const base = fare.is_refundable
+      ? `Hoàn ${fare.refund_percent}% trước ${fare.refund_min_hours_before_departure ?? 24}h`
+      : 'Không hoàn vé';
+    const desc = (fare.refund_description ?? '').trim();
+    // Bỏ qua câu mô tả mặc định do dữ liệu seed sinh ra để không che mất số giờ/%
+    const isPlaceholder = !desc || desc === 'Chính sách hoàn vé mặc định';
+    return isPlaceholder ? base : `${base} · ${desc}`;
   }
 
   protected seatSelectionLabel(fare: FlightFareOption): string {

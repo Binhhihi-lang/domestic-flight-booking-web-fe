@@ -28,6 +28,7 @@ export interface FlightRecord {
   duration_minutes: number;
   operation_status: FlightOperationStatus;
   sales_status: FlightSalesStatus;
+  status_reason?: string | null;
   parent_flight_id: number | null;
   parent_flight_number: string | null;
   seat_capacity?: number;
@@ -58,7 +59,8 @@ export interface FlightDetailRecord extends FlightRecord {
 
 /** Payload POST/PUT `/api/admin/flights`. */
 export interface FlightPayload {
-  flight_number: string;
+  /** Bỏ trống khi tạo mới để backend tự sinh `<mã hãng><STT>_<yyyyMMdd>`. */
+  flight_number?: string | null;
   airline_id: number;
   aircraft_id: number;
   departure_airport_id: number;
@@ -68,6 +70,7 @@ export interface FlightPayload {
   operation_status: FlightOperationStatus;
   sales_status: FlightSalesStatus;
   parent_flight_id?: number | null;
+  status_reason?: string | null;
 }
 
 /** Giá vé theo chuyến — khớp `FlightFareResponse` (BE `/api/admin/flight-fares`). */

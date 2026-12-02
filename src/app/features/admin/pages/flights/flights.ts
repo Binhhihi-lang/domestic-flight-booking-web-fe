@@ -81,7 +81,7 @@ const OP_STATUS_META: Record<string, { label: string; tone: BadgeTone }> = {
             [ngModel]="keyword()"
             (ngModelChange)="onKeywordInput($event)"
             (keydown.enter)="onFilterChange()"
-            placeholder="Tìm số hiệu (VD: VN-210), hãng bay, mã sân bay..."
+            placeholder="Tìm số hiệu (VD: 9G401_20260701), hãng bay, mã sân bay..."
           />
         </div>
 

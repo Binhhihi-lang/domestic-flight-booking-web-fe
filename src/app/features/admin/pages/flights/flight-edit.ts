@@ -1,12 +1,10 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { MatDialog } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { FlightDetailRecord, FlightOperationStatus } from '@core/models/flight.model';
 import { FlightAdminService } from '@core/services/flight-admin.service';
-import { ConfirmDialog, ConfirmDialogData } from '@shared/components/confirm-dialog/confirm-dialog';
 import { AppAlert } from '@shared/ui/app-alert/app-alert';
 import { AppButton } from '@shared/ui/app-button/app-button';
 import { SkeletonBlock } from '@shared/ui/skeleton-block/skeleton-block';
@@ -84,16 +82,17 @@ const OP_STATUS_META: Record<string, { label: string; tone: BadgeTone }> = {
                 <select
                   id="fe-op"
                   name="operation_status"
+                  [disabled]="isTerminalStatus(f.operation_status)"
                   [ngModel]="operationStatus()"
                   (ngModelChange)="operationStatus.set($event)"
                 >
-                  <option value="DRAFT">Nháp</option>
-                  <option value="SCHEDULED">Đúng giờ</option>
-                  <option value="BOARDING">Đang lên tàu</option>
-                  <option value="DELAYED">Chậm chuyến</option>
-                  <option value="DEPARTED">Đã cất cánh</option>
-                  <option value="ARRIVED">Đã hạ cánh</option>
+                  @for (opt of allowedNextStatusOptions(); track opt.value) {
+                    <option [value]="opt.value">{{ opt.label }}</option>
+                  }
                 </select>
+                <small class="fe-hint">
+                  Theo quy trình: Nháp → Đúng giờ → Đang lên tàu (≤3h trước giờ bay) → Đã cất cánh (≥30p trước giờ bay) → Đã hạ cánh (sau giờ khởi hành).
+                </small>
               </div>
 
               <div class="fe-field">
@@ -121,13 +120,15 @@ const OP_STATUS_META: Record<string, { label: string; tone: BadgeTone }> = {
               </div>
 
               <div class="fe-field fe-field--full">
-                <label for="fe-note">Ghi chú vận hành (tùy chọn)</label>
+                <label for="fe-reason">
+                  Lý do thay đổi trạng thái {{ operationStatus() === 'DELAYED' ? '*' : '(tùy chọn)' }}
+                </label>
                 <textarea
-                  id="fe-note"
-                  name="note"
+                  id="fe-reason"
+                  name="status_reason"
                   rows="3"
-                  [ngModel]="note()"
-                  (ngModelChange)="note.set($event)"
+                  [ngModel]="statusReason()"
+                  (ngModelChange)="statusReason.set($event)"
                   placeholder="VD: Chậm 30 phút do thời tiết tại sân bay Tân Sơn Nhất..."
                 ></textarea>
               </div>
@@ -141,7 +142,7 @@ const OP_STATUS_META: Record<string, { label: string; tone: BadgeTone }> = {
             </div>
           </form>
 
-          @if (f.operation_status !== 'CANCELLED') {
+          @if (canCancelFlight(f.operation_status)) {
             <section class="fe-danger" aria-label="Vùng hủy chuyến bay">
               <div class="fe-danger__body">
                 <div class="fe-danger__title">
@@ -149,16 +150,15 @@ const OP_STATUS_META: Record<string, { label: string; tone: BadgeTone }> = {
                   <h2>Hủy chuyến bay</h2>
                 </div>
                 <p>
-                  Hủy chuyến <strong>{{ f.flight_number }}</strong> sẽ tự động đóng bán vé và chuyển trạng
-                  thái vận hành sang <strong>Đã hủy</strong>. Hãy đảm bảo đã thông báo phương án hỗ trợ
-                  cho hành khách bị ảnh hưởng.
+                  Hủy chuyến <strong>{{ f.flight_number }}</strong> sẽ tự động đóng bán vé, chuyển trạng
+                  thái vận hành sang <strong>Đã hủy</strong> và gửi thông báo kèm lý do tới tất cả hành khách đã đặt vé.
                 </p>
               </div>
               <app-app-button
                 variant="danger"
                 size="sm"
                 [disabled]="saving()"
-                (clicked)="confirmCancelFlight()"
+                (clicked)="openCancelFlightModal()"
               >
                 <mat-icon aria-hidden="true">cancel</mat-icon>
                 Hủy chuyến bay
@@ -167,6 +167,65 @@ const OP_STATUS_META: Record<string, { label: string; tone: BadgeTone }> = {
           }
         }
       </div>
+
+      @if (showCancelModal() && flight(); as f) {
+        <div
+          class="vf-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Xác nhận hủy chuyến bay"
+          (click)="closeCancelFlightModal()"
+        >
+          <div class="vf-modal-panel fe-modal" (click)="$event.stopPropagation()">
+            <header class="fe-modal__head">
+              <h2>Xác nhận hủy chuyến bay {{ f.flight_number }}</h2>
+              <button
+                type="button"
+                class="fe-close"
+                aria-label="Đóng hộp thoại hủy chuyến bay"
+                (click)="closeCancelFlightModal()"
+              >
+                <mat-icon>close</mat-icon>
+              </button>
+            </header>
+
+            <app-alert
+              tone="warning"
+              title="Đóng bán &amp; thông báo hành khách"
+              [message]="'Chặng ' + f.departure_airport.airport_code + ' → ' + f.arrival_airport.airport_code + '. Lý do hủy sẽ hiển thị trực tiếp cho hành khách trong chi tiết đặt chỗ và thông báo.'"
+            />
+
+            @if (cancelModalError()) {
+              <app-alert tone="error" title="Thiếu thông tin" [message]="cancelModalError()!" />
+            }
+
+            <div class="fe-field">
+              <label for="fe-cancel-reason">Lý do hủy chuyến bay *</label>
+              <textarea
+                id="fe-cancel-reason"
+                rows="3"
+                [ngModel]="cancelReasonInput()"
+                (ngModelChange)="cancelReasonInput.set($event); cancelModalError.set(null)"
+                placeholder="VD: Thời tiết xấu tại sân bay đến, điều chỉnh lịch khai thác tàu bay..."
+              ></textarea>
+            </div>
+
+            <footer class="fe-modal__foot">
+              <app-app-button variant="ghost" size="sm" (clicked)="closeCancelFlightModal()">
+                Quay lại
+              </app-app-button>
+              <app-app-button
+                variant="danger"
+                size="sm"
+                [disabled]="saving()"
+                (clicked)="submitCancelFlight()"
+              >
+                {{ saving() ? 'Đang xử lý...' : 'Xác nhận hủy chuyến' }}
+              </app-app-button>
+            </footer>
+          </div>
+        </div>
+      }
     </section>
   `,
   styles: `
@@ -290,6 +349,11 @@ const OP_STATUS_META: Record<string, { label: string; tone: BadgeTone }> = {
     .fe-field select {
       height: 40px;
     }
+    .fe-hint {
+      font-size: var(--text-caption);
+      color: var(--color-ink-muted);
+      line-height: 1.4;
+    }
     .fe-actions {
       display: flex;
       justify-content: flex-end;
@@ -345,13 +409,47 @@ const OP_STATUS_META: Record<string, { label: string; tone: BadgeTone }> = {
       font-size: var(--text-small);
       line-height: var(--leading-normal);
     }
+    .fe-modal {
+      max-width: 520px;
+      padding: var(--sp-lg);
+      display: flex;
+      flex-direction: column;
+      gap: var(--sp-md);
+    }
+    .fe-modal__head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: var(--sp-sm);
+    }
+    .fe-modal__head h2 {
+      margin: 0;
+      font-size: var(--text-h3);
+      color: var(--color-ink);
+    }
+    .fe-close {
+      border: 1px solid var(--color-border);
+      background: var(--color-surface-alt);
+      color: var(--color-ink);
+      border-radius: 999px;
+      width: 34px;
+      height: 34px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+    .fe-modal__foot {
+      display: flex;
+      justify-content: flex-end;
+      gap: var(--sp-sm);
+    }
   `,
 })
 export class AdminFlightEdit {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly flightService = inject(FlightAdminService);
-  private readonly dialog = inject(MatDialog);
   private readonly snackBar = inject(MatSnackBar);
 
   protected readonly flightId = Number(this.route.snapshot.paramMap.get('id'));
@@ -363,7 +461,33 @@ export class AdminFlightEdit {
   protected readonly operationStatus = signal<FlightOperationStatus>('SCHEDULED');
   protected readonly scheduledDeparture = signal('');
   protected readonly scheduledArrival = signal('');
-  protected readonly note = signal('');
+  protected readonly statusReason = signal('');
+  protected readonly showCancelModal = signal(false);
+  protected readonly cancelReasonInput = signal('');
+  protected readonly cancelModalError = signal<string | null>(null);
+
+  protected readonly allowedNextStatusOptions = computed(() => {
+    const cur = this.flight()?.operation_status ?? 'SCHEDULED';
+    const nextMap: Record<string, FlightOperationStatus[]> = {
+      DRAFT: ['DRAFT', 'SCHEDULED'],
+      SCHEDULED: ['SCHEDULED', 'BOARDING', 'DELAYED'],
+      DELAYED: ['DELAYED', 'SCHEDULED', 'BOARDING'],
+      BOARDING: ['BOARDING', 'DELAYED', 'DEPARTED'],
+      DEPARTED: ['DEPARTED', 'ARRIVED'],
+      ARRIVED: ['ARRIVED'],
+      CANCELLED: ['CANCELLED'],
+    };
+    const list = nextMap[cur] ?? [cur as FlightOperationStatus];
+    return list.map((v) => ({ value: v, label: this.opStatusMeta(v).label }));
+  });
+
+  protected isTerminalStatus(status: FlightOperationStatus): boolean {
+    return status === 'ARRIVED' || status === 'CANCELLED';
+  }
+
+  protected canCancelFlight(status: FlightOperationStatus): boolean {
+    return status !== 'CANCELLED' && status !== 'DEPARTED' && status !== 'ARRIVED';
+  }
 
   constructor() {
     this.flightService.getById(this.flightId).subscribe({
@@ -373,6 +497,7 @@ export class AdminFlightEdit {
         this.operationStatus.set(f.operation_status === 'CANCELLED' ? 'SCHEDULED' : f.operation_status);
         this.scheduledDeparture.set(f.scheduled_departure.slice(0, 16));
         this.scheduledArrival.set(f.scheduled_arrival.slice(0, 16));
+        this.statusReason.set(f.status_reason ?? '');
         this.loading.set(false);
       },
       error: (err: Error) => {
@@ -394,34 +519,41 @@ export class AdminFlightEdit {
       this.error.set('Giờ đến phải sau giờ khởi hành');
       return;
     }
-    this.submitUpdate(f, this.operationStatus(), f.sales_status);
+    const reason = this.statusReason().trim();
+    if (this.operationStatus() === 'DELAYED' && !reason) {
+      this.error.set('Vui lòng nhập lý do khi cập nhật trạng thái chậm chuyến.');
+      return;
+    }
+    this.submitUpdate(f, this.operationStatus(), f.sales_status, reason || null);
   }
 
-  protected confirmCancelFlight(): void {
+  protected openCancelFlightModal(): void {
+    this.cancelReasonInput.set(this.statusReason().trim());
+    this.cancelModalError.set(null);
+    this.showCancelModal.set(true);
+  }
+
+  protected closeCancelFlightModal(): void {
+    this.showCancelModal.set(false);
+    this.cancelModalError.set(null);
+  }
+
+  protected submitCancelFlight(): void {
     const f = this.flight();
     if (!f) return;
-    const data: ConfirmDialogData = {
-      title: `Xác nhận hủy chuyến bay ${f.flight_number}?`,
-      message: `Chặng ${f.departure_airport.airport_code} → ${f.arrival_airport.airport_code}. Chuyến bay sẽ đóng bán ngay lập tức và chuyển sang trạng thái Đã hủy.`,
-      confirmText: 'Xác nhận hủy chuyến',
-      cancelText: 'Quay lại',
-      tone: 'warn',
-      warningNote:
-        'Hành động này sẽ đóng mở bán chuyến bay ngay lập tức. Hành khách đã đặt vé cần được bộ phận hỗ trợ liên hệ hoàn/đổi theo quy định.',
-    };
-    this.dialog
-      .open(ConfirmDialog, { data, panelClass: 'vf-confirm-panel' })
-      .afterClosed()
-      .subscribe((ok) => {
-        if (!ok) return;
-        this.submitUpdate(f, 'CANCELLED', 'CLOSED');
-      });
+    const reason = this.cancelReasonInput().trim();
+    if (!reason) {
+      this.cancelModalError.set('Vui lòng nhập lý do hủy chuyến bay.');
+      return;
+    }
+    this.submitUpdate(f, 'CANCELLED', 'CLOSED', reason);
   }
 
   private submitUpdate(
     f: FlightDetailRecord,
     nextStatus: FlightOperationStatus,
     nextSales: 'OPEN' | 'CLOSED',
+    reason: string | null,
   ): void {
     this.saving.set(true);
     this.flightService
@@ -436,10 +568,12 @@ export class AdminFlightEdit {
         operation_status: nextStatus,
         sales_status: nextSales,
         parent_flight_id: f.parent_flight_id,
+        status_reason: reason,
       })
       .subscribe({
         next: () => {
           this.saving.set(false);
+          this.showCancelModal.set(false);
           this.snackBar.open(
             nextStatus === 'CANCELLED'
               ? `Đã hủy chuyến bay ${f.flight_number}`
