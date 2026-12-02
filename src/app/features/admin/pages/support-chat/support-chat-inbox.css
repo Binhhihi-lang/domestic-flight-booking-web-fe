@@ -1,13 +1,14 @@
 .inbox-shell {
   display: grid;
-  grid-template-columns: 320px minmax(0, 1fr);
+  grid-template-columns: 300px minmax(0, 1fr) 280px;
   gap: var(--sp-lg);
   height: calc(100vh - 150px);
   min-height: 540px;
 }
 
 .inbox-list-col,
-.inbox-chat-col {
+.inbox-chat-col,
+.inbox-info-col {
   display: flex;
   flex-direction: column;
   background: var(--color-surface);
@@ -15,6 +16,10 @@
   border-radius: var(--radius-lg);
   overflow: hidden;
   min-height: 0;
+}
+
+.inbox-info-col {
+  overflow-y: auto;
 }
 
 .inbox-list-header {
@@ -130,6 +135,7 @@
 }
 
 .conv-item__top,
+.conv-item__mid,
 .conv-item__bottom {
   display: flex;
   align-items: center;
@@ -159,6 +165,22 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  flex: 1;
+}
+
+.unread-badge {
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--color-danger);
+  color: var(--color-on-primary);
+  font-size: var(--text-caption);
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
 }
 
 .conv-item__staff {
@@ -293,7 +315,7 @@
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  max-width: 74%;
+  max-width: 76%;
 }
 
 .msg-row--staff {
@@ -323,6 +345,75 @@
   border-color: transparent;
 }
 
+.msg-row__bubble--media {
+  padding: 4px;
+  background: transparent;
+  border-color: transparent;
+}
+
+.msg-img-btn {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: zoom-in;
+  display: block;
+}
+
+.msg-img {
+  display: block;
+  max-width: 240px;
+  max-height: 240px;
+  border-radius: var(--radius);
+  object-fit: cover;
+  border: 1px solid var(--color-border);
+}
+
+.msg-booking-card {
+  min-width: 220px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.msg-booking-card__head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--text-small);
+}
+
+.msg-booking-card__head mat-icon {
+  font-size: 16px;
+  width: 16px;
+  height: 16px;
+}
+
+.msg-booking-card__status {
+  margin-left: auto;
+  padding: 2px 6px;
+  border-radius: 999px;
+  font-size: var(--text-caption);
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
+}
+
+.msg-booking-card__meta {
+  margin: 0;
+  font-size: var(--text-caption);
+  opacity: 0.9;
+}
+
+.msg-booking-card__link {
+  font-size: var(--text-caption);
+  font-weight: 600;
+  color: var(--color-primary);
+  text-decoration: underline;
+}
+
+.msg-row--staff .msg-booking-card__link {
+  color: var(--color-on-primary);
+}
+
 .msg-row__text {
   margin: 0;
   font-size: var(--text-small);
@@ -330,11 +421,26 @@
   white-space: pre-wrap;
 }
 
-.msg-row__time {
+.msg-row__foot {
+  display: flex;
+  align-items: center;
+  gap: 4px;
   margin-top: 2px;
   padding: 0 4px;
   font-size: var(--text-caption);
   color: var(--color-ink-subtle);
+}
+
+.msg-row__seen {
+  color: var(--color-primary);
+  font-weight: 500;
+}
+
+.chat-typing {
+  font-size: var(--text-caption);
+  color: var(--color-ink-muted);
+  font-style: italic;
+  padding: 2px 6px;
 }
 
 .chat-composer {
@@ -358,6 +464,30 @@
   display: flex;
   align-items: flex-end;
   gap: var(--sp-sm);
+}
+
+.composer-tool-btn {
+  width: 38px;
+  height: 42px;
+  border-radius: var(--radius);
+  border: 1px solid var(--color-border);
+  background: var(--color-bg);
+  color: var(--color-ink-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.composer-tool-btn:hover {
+  color: var(--color-primary);
+  border-color: var(--color-primary);
+}
+
+.composer-tool-btn--disabled {
+  opacity: 0.45;
+  pointer-events: none;
 }
 
 .composer-input {
@@ -398,6 +528,342 @@
   cursor: not-allowed;
 }
 
+/* Cột phải: Thông tin khách hàng & đơn đặt vé */
+.info-section {
+  padding: var(--sp-md);
+  border-bottom: 1px solid var(--color-border-soft);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-md);
+}
+
+.info-section__title {
+  margin: 0;
+  font-family: var(--font-heading);
+  font-size: var(--text-small);
+  font-weight: 600;
+  color: var(--color-ink);
+}
+
+.customer-profile {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-sm);
+}
+
+.customer-avatar,
+.customer-avatar-img {
+  width: 42px;
+  height: 42px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.customer-avatar {
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
+  font-weight: 700;
+  font-size: var(--text-small);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.customer-avatar-img {
+  object-fit: cover;
+  border: 1px solid var(--color-border);
+}
+
+.customer-profile__meta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.customer-profile__meta strong {
+  font-size: var(--text-small);
+  color: var(--color-ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.customer-profile__meta span {
+  font-size: var(--text-caption);
+  color: var(--color-ink-subtle);
+}
+
+.info-kv {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-sm);
+}
+
+.info-kv__row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.info-kv__row dt {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--text-caption);
+  color: var(--color-ink-subtle);
+}
+
+.info-kv__row dt mat-icon {
+  font-size: 14px;
+  width: 14px;
+  height: 14px;
+}
+
+.info-kv__row dd {
+  margin: 0;
+  font-size: var(--text-small);
+  color: var(--color-ink);
+  word-break: break-word;
+}
+
+.booking-summary-card {
+  padding: var(--sp-md);
+  border-radius: var(--radius);
+  background: var(--color-bg);
+  border: 1px solid var(--color-border);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-sm);
+}
+
+.booking-summary-card__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-xs);
+}
+
+.booking-code {
+  font-size: var(--text-body);
+  color: var(--color-primary);
+}
+
+.booking-pill {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--color-info-soft);
+  color: var(--color-on-info-soft);
+  font-size: var(--text-caption);
+  font-weight: 600;
+}
+
+.booking-money {
+  font-weight: 700;
+  color: var(--color-primary);
+}
+
+.booking-detail-link {
+  margin-top: 4px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--text-caption);
+  font-weight: 600;
+  color: var(--color-primary);
+  text-decoration: none;
+}
+
+.booking-detail-link mat-icon {
+  font-size: 15px;
+  width: 15px;
+  height: 15px;
+}
+
+.info-empty {
+  margin: 0;
+  font-size: var(--text-caption);
+  color: var(--color-ink-muted);
+}
+
+/* Modal chuyển giao */
+.chat-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: rgba(3, 18, 26, 0.55);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--sp-lg);
+}
+
+.chat-modal {
+  width: 440px;
+  max-width: 100%;
+  max-height: 80vh;
+  background: var(--color-surface);
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--color-border);
+  box-shadow: var(--shadow-lg);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.chat-modal__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--sp-md) var(--sp-lg);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.chat-modal__head h3 {
+  margin: 0;
+  font-family: var(--font-heading);
+  font-size: var(--text-body);
+  color: var(--color-ink);
+}
+
+.chat-modal__close {
+  border: 0;
+  background: transparent;
+  color: var(--color-ink-muted);
+  cursor: pointer;
+  display: inline-flex;
+}
+
+.chat-modal__body {
+  overflow-y: auto;
+  padding: var(--sp-md);
+}
+
+.agent-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-sm);
+}
+
+.agent-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-md);
+  padding: var(--sp-sm) var(--sp-md);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color var(--dur-fast) var(--ease), background var(--dur-fast) var(--ease);
+}
+
+.agent-item:hover:not(:disabled) {
+  border-color: var(--color-primary);
+  background: var(--color-primary-soft);
+}
+
+.agent-item:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.agent-avatar {
+  position: relative;
+  width: 38px;
+  height: 38px;
+  border-radius: 999px;
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
+  font-size: var(--text-caption);
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.agent-dot {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  background: var(--color-ink-subtle);
+  border: 2px solid var(--color-surface);
+}
+
+.agent-dot--online {
+  background: var(--color-success);
+}
+
+.agent-meta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.agent-meta strong {
+  font-size: var(--text-small);
+  color: var(--color-ink);
+}
+
+.agent-meta span {
+  font-size: var(--text-caption);
+  color: var(--color-ink-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-load {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--color-bg);
+  color: var(--color-ink-muted);
+  font-size: var(--text-caption);
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+/* Lightbox xem ảnh */
+.chat-lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  background: rgba(3, 18, 26, 0.8);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--sp-xl);
+}
+
+.chat-lightbox__close {
+  position: absolute;
+  top: var(--sp-lg);
+  right: var(--sp-lg);
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--color-surface);
+  color: var(--color-ink);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.chat-lightbox__img {
+  max-width: 90vw;
+  max-height: 85vh;
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+}
+
 .inbox-empty {
   margin: auto;
   padding: var(--sp-xl);
@@ -427,17 +893,27 @@
   }
 }
 
-@media (max-width: 960px) {
+@media (max-width: 1200px) {
   .inbox-shell {
-    grid-template-columns: 1fr;
+    grid-template-columns: 280px minmax(0, 1fr);
     height: auto;
   }
 
-  .inbox-list-col {
-    max-height: 320px;
+  .inbox-info-col {
+    grid-column: 1 / -1;
   }
 
   .inbox-chat-col {
-    min-height: 460px;
+    min-height: 500px;
+  }
+}
+
+@media (max-width: 820px) {
+  .inbox-shell {
+    grid-template-columns: 1fr;
+  }
+
+  .inbox-list-col {
+    max-height: 300px;
   }
 }

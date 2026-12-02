@@ -13,14 +13,27 @@ import { FormsModule } from '@angular/forms';
 import { MatIconModule } from '@angular/material/icon';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { Subscription } from 'rxjs';
-import { ChatConversation, ChatEventMessage, ChatMessage } from '@core/models/chat.model';
+import { BookingSummary } from '@core/models/booking.model';
+import {
+  ChatBookingSummary,
+  ChatConversation,
+  ChatEventMessage,
+  ChatMessage,
+} from '@core/models/chat.model';
 import { AuthService } from '@core/services/auth.service';
+import { BookingFlowService } from '@core/services/booking-flow.service';
 import { ChatApiService } from '@core/services/chat-api.service';
 import { ChatSocketService } from '@core/services/chat-socket.service';
+
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+const ALLOWED_IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
+const moneyFmt = new Intl.NumberFormat('vi-VN');
 
 /**
  * Floating Chat Widget gắn ở góc dưới phải layout khách hàng.
  * Chỉ hiển thị khi người dùng đã đăng nhập với vai trò `CUSTOMER`.
+ * Hỗ trợ: chat chữ realtime, typing indicator, read receipt, badge chưa đọc,
+ * gửi ảnh đính kèm và chọn nhanh đơn đặt vé (`BOOKING_CARD`).
  */
 @Component({
   selector: 'app-customer-chat-widget',
@@ -31,6 +44,7 @@ import { ChatSocketService } from '@core/services/chat-socket.service';
 })
 export class CustomerChatWidget implements OnDestroy {
   private readonly authService = inject(AuthService);
+  private readonly bookingFlow = inject(BookingFlowService);
   private readonly chatApi = inject(ChatApiService);
   protected readonly chatSocket = inject(ChatSocketService);
   private readonly snackBar = inject(MatSnackBar);
@@ -45,9 +59,17 @@ export class CustomerChatWidget implements OnDestroy {
   protected readonly isOpen = signal(false);
   protected readonly loading = signal(false);
   protected readonly sending = signal(false);
+  protected readonly uploading = signal(false);
   protected readonly conversation = signal<ChatConversation | null>(null);
   protected readonly messages = signal<ChatMessage[]>([]);
   protected readonly draftText = signal('');
+  protected readonly unreadCount = signal(0);
+  protected readonly typingActorName = signal<string | null>(null);
+
+  protected readonly bookingPickerOpen = signal(false);
+  protected readonly loadingBookings = signal(false);
+  protected readonly myBookings = signal<BookingSummary[]>([]);
+  protected readonly previewImageUrl = signal<string | null>(null);
 
   protected readonly headerSubtitle = computed(() => {
     const conv = this.conversation();
@@ -63,20 +85,53 @@ export class CustomerChatWidget implements OnDestroy {
     return 'Đang chờ nhân viên tiếp nhận...';
   });
 
+  protected readonly lastOwnMessageId = computed(() => {
+    const list = this.messages();
+    for (let i = list.length - 1; i >= 0; i -= 1) {
+      if (this.isOwnMessage(list[i])) {
+        return list[i].id;
+      }
+    }
+    return null;
+  });
+
   protected readonly canSend = computed(() => {
     const conv = this.conversation();
-    return Boolean(conv && conv.status !== 'CLOSED' && this.draftText().trim().length > 0 && !this.sending());
+    return Boolean(
+      conv &&
+        conv.status !== 'CLOSED' &&
+        this.draftText().trim().length > 0 &&
+        !this.sending() &&
+        !this.uploading(),
+    );
   });
 
   private convSubscription: Subscription | null = null;
+  private remoteTypingTimer: ReturnType<typeof setTimeout> | null = null;
+  private localTypingStopTimer: ReturnType<typeof setTimeout> | null = null;
+  private isLocalTyping = false;
+  private preloadedForUserId: number | null = null;
 
   constructor() {
     effect(() => {
-      if (!this.isCustomer()) {
+      const customer = this.isCustomer();
+      const uid = this.currentUserId();
+      if (!customer) {
         this.cleanupRealtime();
+        this.preloadedForUserId = null;
         this.isOpen.set(false);
         this.conversation.set(null);
         this.messages.set([]);
+        this.unreadCount.set(0);
+        this.typingActorName.set(null);
+        this.bookingPickerOpen.set(false);
+        this.previewImageUrl.set(null);
+        return;
+      }
+
+      if (uid && this.preloadedForUserId !== uid) {
+        this.preloadedForUserId = uid;
+        this.preloadActiveConversation();
       }
     });
   }
@@ -86,22 +141,59 @@ export class CustomerChatWidget implements OnDestroy {
     this.isOpen.set(nextOpen);
     if (nextOpen) {
       this.chatSocket.connect();
-      if (!this.conversation()) {
+      const conv = this.conversation();
+      if (!conv) {
         this.ensureActiveConversation();
       } else {
-        this.scrollToBottom();
+        if (this.messages().length === 0) {
+          this.loadMessages(conv.id);
+        } else {
+          this.markConversationRead(conv.id);
+          this.scrollToBottom();
+        }
       }
+    } else {
+      this.bookingPickerOpen.set(false);
+      this.stopLocalTyping();
     }
   }
 
   protected closeWidget(): void {
     this.isOpen.set(false);
+    this.bookingPickerOpen.set(false);
+    this.stopLocalTyping();
   }
 
   protected startNewConversation(): void {
     this.conversation.set(null);
     this.messages.set([]);
+    this.unreadCount.set(0);
     this.ensureActiveConversation();
+  }
+
+  protected onDraftChange(value: string): void {
+    this.draftText.set(value);
+    const conv = this.conversation();
+    if (!conv || conv.status === 'CLOSED') {
+      return;
+    }
+
+    if (value.trim().length === 0) {
+      this.stopLocalTyping();
+      return;
+    }
+
+    if (!this.isLocalTyping) {
+      this.isLocalTyping = true;
+      this.chatSocket.sendTyping({ conversation_id: conv.id, is_typing: true });
+    }
+
+    if (this.localTypingStopTimer !== null) {
+      clearTimeout(this.localTypingStopTimer);
+    }
+    this.localTypingStopTimer = setTimeout(() => {
+      this.stopLocalTyping();
+    }, 2500);
   }
 
   protected sendTextMessage(): void {
@@ -111,34 +203,104 @@ export class CustomerChatWidget implements OnDestroy {
       return;
     }
 
-    const tempId = `tmp-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-    const payload = {
-      conversation_id: conv.id,
-      message_type: 'TEXT' as const,
-      content: text,
-      client_temp_id: tempId,
-    };
-
+    this.stopLocalTyping();
     this.draftText.set('');
+    this.dispatchMessage(conv.id, {
+      conversation_id: conv.id,
+      message_type: 'TEXT',
+      content: text,
+      client_temp_id: this.buildTempId(),
+    }, () => this.draftText.set(text));
+  }
 
-    if (this.chatSocket.sendMessage(payload)) {
+  protected onImageSelected(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) {
       return;
     }
 
-    // Fallback qua REST nếu WebSocket chưa sẵn sàng
-    this.sending.set(true);
-    this.chatApi.sendMessageRest(conv.id, payload).subscribe({
-      next: (msg) => {
-        this.sending.set(false);
-        this.appendMessage(msg);
+    const conv = this.conversation();
+    if (!conv || conv.status === 'CLOSED') {
+      return;
+    }
+
+    if (!ALLOWED_IMAGE_TYPES.has(file.type)) {
+      this.snackBar.open('Chỉ hỗ trợ ảnh JPG, PNG hoặc WebP.', 'Đóng', { duration: 3500 });
+      return;
+    }
+    if (file.size > MAX_IMAGE_BYTES) {
+      this.snackBar.open('Ảnh đính kèm tối đa 5MB.', 'Đóng', { duration: 3500 });
+      return;
+    }
+
+    this.uploading.set(true);
+    this.chatApi.uploadAttachment(file).subscribe({
+      next: (url) => {
+        this.uploading.set(false);
+        if (!url) {
+          this.snackBar.open('Không nhận được đường dẫn ảnh từ máy chủ.', 'Đóng', {
+            duration: 3500,
+          });
+          return;
+        }
+        this.dispatchMessage(conv.id, {
+          conversation_id: conv.id,
+          message_type: 'IMAGE',
+          content: '',
+          attachment_url: url,
+          client_temp_id: this.buildTempId(),
+        });
       },
       error: (err) => {
-        this.sending.set(false);
-        this.draftText.set(text);
-        const msg = err?.error?.message ?? 'Không thể gửi tin nhắn. Vui lòng thử lại.';
-        this.snackBar.open(msg, 'Đóng', { duration: 3500 });
+        this.uploading.set(false);
+        this.snackBar.open(err?.error?.message ?? 'Tải ảnh thất bại. Vui lòng thử lại.', 'Đóng', {
+          duration: 3500,
+        });
       },
     });
+  }
+
+  protected toggleBookingPicker(): void {
+    const next = !this.bookingPickerOpen();
+    this.bookingPickerOpen.set(next);
+    if (next && this.myBookings().length === 0) {
+      this.loadingBookings.set(true);
+      this.bookingFlow.listMyBookings().subscribe({
+        next: (res) => {
+          this.myBookings.set((res.data?.items ?? []).slice(0, 10));
+          this.loadingBookings.set(false);
+        },
+        error: () => {
+          this.loadingBookings.set(false);
+          this.snackBar.open('Không thể tải danh sách đơn đặt vé.', 'Đóng', { duration: 3000 });
+        },
+      });
+    }
+  }
+
+  protected sendBookingCard(booking: BookingSummary): void {
+    const conv = this.conversation();
+    if (!conv || conv.status === 'CLOSED') {
+      return;
+    }
+    this.bookingPickerOpen.set(false);
+    this.dispatchMessage(conv.id, {
+      conversation_id: conv.id,
+      message_type: 'BOOKING_CARD',
+      content: `Đơn đặt vé ${booking.booking_code}`,
+      booking_id: booking.id,
+      client_temp_id: this.buildTempId(),
+    });
+  }
+
+  protected openImagePreview(url: string): void {
+    this.previewImageUrl.set(url);
+  }
+
+  protected closeImagePreview(): void {
+    this.previewImageUrl.set(null);
   }
 
   protected onKeydown(event: KeyboardEvent): void {
@@ -150,6 +312,34 @@ export class CustomerChatWidget implements OnDestroy {
 
   protected isOwnMessage(msg: ChatMessage): boolean {
     return msg.sender_role === 'CUSTOMER' || msg.sender_id === this.currentUserId();
+  }
+
+  protected formatMoney(amount: number | null | undefined): string {
+    if (amount === null || amount === undefined) {
+      return '';
+    }
+    return `${moneyFmt.format(amount)}đ`;
+  }
+
+  protected bookingStatusLabel(status: string | null | undefined): string {
+    switch (status) {
+      case 'PENDING_PAYMENT':
+        return 'Chờ thanh toán';
+      case 'CONFIRMED':
+        return 'Đã xác nhận';
+      case 'CANCELLED':
+        return 'Đã hủy';
+      case 'EXPIRED':
+        return 'Hết hạn';
+      default:
+        return status ?? '';
+    }
+  }
+
+  protected formatBookingSummary(booking: ChatBookingSummary): string {
+    const trip = booking.trip_type === 'ROUND_TRIP' ? 'Khứ hồi' : 'Một chiều';
+    const money = this.formatMoney(booking.total_amount);
+    return money ? `${trip} · ${money}` : trip;
   }
 
   protected formatTime(iso: string | null): string {
@@ -167,11 +357,29 @@ export class CustomerChatWidget implements OnDestroy {
     this.cleanupRealtime();
   }
 
+  private preloadActiveConversation(): void {
+    this.chatApi.listMyConversations(1, 5).subscribe({
+      next: (page) => {
+        const active = (page.items ?? []).find((c) => c.status !== 'CLOSED');
+        if (!active) {
+          return;
+        }
+        this.conversation.set(active);
+        this.unreadCount.set(Math.max(0, active.unread_customer_count ?? 0));
+        this.subscribeToConversation(active.id);
+      },
+      error: () => {
+        // Không làm phiền khách khi preload nền thất bại
+      },
+    });
+  }
+
   private ensureActiveConversation(): void {
     this.loading.set(true);
     this.chatApi.createOrGetActiveConversation({}).subscribe({
       next: (conv) => {
         this.conversation.set(conv);
+        this.unreadCount.set(Math.max(0, conv.unread_customer_count ?? 0));
         this.subscribeToConversation(conv.id);
         this.loadMessages(conv.id);
       },
@@ -189,6 +397,9 @@ export class CustomerChatWidget implements OnDestroy {
         const sorted = [...(page.items ?? [])].sort((a, b) => a.id - b.id);
         this.messages.set(sorted);
         this.loading.set(false);
+        if (this.isOpen()) {
+          this.markConversationRead(conversationId);
+        }
         this.scrollToBottom();
       },
       error: () => {
@@ -198,7 +409,7 @@ export class CustomerChatWidget implements OnDestroy {
   }
 
   private subscribeToConversation(conversationId: number): void {
-    this.cleanupRealtime();
+    this.convSubscription?.unsubscribe();
     this.convSubscription = this.chatSocket.watchConversation(conversationId).subscribe({
       next: (event) => this.handleConversationEvent(event),
     });
@@ -207,10 +418,91 @@ export class CustomerChatWidget implements OnDestroy {
   private handleConversationEvent(event: ChatEventMessage): void {
     if (event.conversation) {
       this.conversation.set(event.conversation);
+      if (!this.isOpen()) {
+        this.unreadCount.set(Math.max(0, event.conversation.unread_customer_count ?? 0));
+      }
     }
+
     if (event.event_type === 'MESSAGE_NEW' && event.message) {
-      this.appendMessage(event.message);
+      const msg = event.message;
+      const fromStaff = !this.isOwnMessage(msg) && msg.message_type !== 'SYSTEM_NOTICE';
+      this.appendMessage(msg);
+      if (fromStaff) {
+        this.typingActorName.set(null);
+        if (this.isOpen()) {
+          this.markConversationRead(msg.conversation_id, msg.id);
+        } else {
+          this.unreadCount.update((c) => c + 1);
+        }
+      }
+      return;
     }
+
+    if (event.event_type === 'TYPING') {
+      if (event.actor_id && event.actor_id === this.currentUserId()) {
+        return;
+      }
+      if (event.is_typing) {
+        this.typingActorName.set(event.actor_name || 'Nhân viên hỗ trợ');
+        this.resetRemoteTypingTimer();
+      } else {
+        this.typingActorName.set(null);
+      }
+      return;
+    }
+
+    if (event.event_type === 'READ_RECEIPT') {
+      if (event.actor_id && event.actor_id === this.currentUserId()) {
+        return;
+      }
+      const now = event.occurred_at || new Date().toISOString();
+      this.messages.update((list) =>
+        list.map((m) => (this.isOwnMessage(m) ? { ...m, is_read: true, read_at: m.read_at ?? now } : m)),
+      );
+    }
+  }
+
+  private markConversationRead(conversationId: number, lastMessageId?: number): void {
+    this.unreadCount.set(0);
+    const lastId = lastMessageId ?? this.messages().at(-1)?.id ?? null;
+    const sent = this.chatSocket.sendReadReceipt({
+      conversation_id: conversationId,
+      last_read_message_id: lastId,
+    });
+    if (!sent) {
+      this.chatApi.markAsRead(conversationId).subscribe({ error: () => undefined });
+    }
+  }
+
+  private dispatchMessage(
+    conversationId: number,
+    payload: {
+      conversation_id: number;
+      message_type: 'TEXT' | 'IMAGE' | 'BOOKING_CARD';
+      content?: string;
+      attachment_url?: string;
+      booking_id?: number;
+      client_temp_id?: string;
+    },
+    onErrorRollback?: () => void,
+  ): void {
+    if (this.chatSocket.sendMessage(payload)) {
+      return;
+    }
+
+    this.sending.set(true);
+    this.chatApi.sendMessageRest(conversationId, payload).subscribe({
+      next: (msg) => {
+        this.sending.set(false);
+        this.appendMessage(msg);
+      },
+      error: (err) => {
+        this.sending.set(false);
+        onErrorRollback?.();
+        const msg = err?.error?.message ?? 'Không thể gửi tin nhắn. Vui lòng thử lại.';
+        this.snackBar.open(msg, 'Đóng', { duration: 3500 });
+      },
+    });
   }
 
   private appendMessage(msg: ChatMessage): void {
@@ -223,6 +515,34 @@ export class CustomerChatWidget implements OnDestroy {
     this.scrollToBottom();
   }
 
+  private resetRemoteTypingTimer(): void {
+    if (this.remoteTypingTimer !== null) {
+      clearTimeout(this.remoteTypingTimer);
+    }
+    this.remoteTypingTimer = setTimeout(() => {
+      this.typingActorName.set(null);
+      this.remoteTypingTimer = null;
+    }, 3000);
+  }
+
+  private stopLocalTyping(): void {
+    if (this.localTypingStopTimer !== null) {
+      clearTimeout(this.localTypingStopTimer);
+      this.localTypingStopTimer = null;
+    }
+    if (this.isLocalTyping) {
+      this.isLocalTyping = false;
+      const conv = this.conversation();
+      if (conv) {
+        this.chatSocket.sendTyping({ conversation_id: conv.id, is_typing: false });
+      }
+    }
+  }
+
+  private buildTempId(): string {
+    return `tmp-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  }
+
   private scrollToBottom(): void {
     queueMicrotask(() => {
       const el = this.messagesContainer()?.nativeElement;
@@ -233,6 +553,11 @@ export class CustomerChatWidget implements OnDestroy {
   }
 
   private cleanupRealtime(): void {
+    this.stopLocalTyping();
+    if (this.remoteTypingTimer !== null) {
+      clearTimeout(this.remoteTypingTimer);
+      this.remoteTypingTimer = null;
+    }
     this.convSubscription?.unsubscribe();
     this.convSubscription = null;
   }

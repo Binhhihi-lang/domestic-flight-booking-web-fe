@@ -45,17 +45,98 @@
                   @if (!isOwnMessage(msg) && msg.sender_name) {
                     <span class="chat-msg__sender">{{ msg.sender_name }}</span>
                   }
-                  <div class="chat-msg__bubble">
-                    @if (msg.content) {
+                  <div
+                    class="chat-msg__bubble"
+                    [class.chat-msg__bubble--media]="msg.message_type === 'IMAGE'"
+                  >
+                    @if (msg.message_type === 'IMAGE' && msg.attachment_url) {
+                      <button
+                        type="button"
+                        class="chat-img-btn"
+                        aria-label="Xem ảnh kích thước lớn"
+                        (click)="openImagePreview(msg.attachment_url)"
+                      >
+                        <img
+                          class="chat-img"
+                          [src]="msg.attachment_url"
+                          alt="Ảnh đính kèm"
+                          loading="lazy"
+                        />
+                      </button>
+                    } @else if (msg.message_type === 'BOOKING_CARD' && msg.booking) {
+                      <div class="booking-card">
+                        <div class="booking-card__head">
+                          <mat-icon>confirmation_number</mat-icon>
+                          <strong>{{ msg.booking.booking_code }}</strong>
+                          <span class="booking-card__status">
+                            {{ bookingStatusLabel(msg.booking.status) }}
+                          </span>
+                        </div>
+                        <p class="booking-card__meta">
+                          {{ formatBookingSummary(msg.booking) }}
+                        </p>
+                      </div>
+                    }
+                    @if (msg.content && msg.message_type !== 'BOOKING_CARD') {
                       <p class="chat-msg__text">{{ msg.content }}</p>
                     }
                   </div>
-                  <span class="chat-msg__time">{{ formatTime(msg.created_at) }}</span>
+                  <div class="chat-msg__foot">
+                    <span class="chat-msg__time">{{ formatTime(msg.created_at) }}</span>
+                    @if (isOwnMessage(msg) && msg.id === lastOwnMessageId() && msg.is_read) {
+                      <span class="chat-msg__seen">· Đã xem</span>
+                    }
+                  </div>
                 </div>
               }
             }
           }
+
+          @if (typingActorName(); as actor) {
+            <div class="chat-typing" aria-live="polite">
+              <span>{{ actor }} đang nhập...</span>
+            </div>
+          }
         </div>
+
+        @if (bookingPickerOpen()) {
+          <div class="booking-picker" role="dialog" aria-label="Chọn đơn đặt vé để gửi">
+            <div class="booking-picker__head">
+              <span>Chọn đơn đặt vé của bạn</span>
+              <button
+                type="button"
+                class="booking-picker__close"
+                aria-label="Đóng danh sách đơn đặt vé"
+                (click)="bookingPickerOpen.set(false)"
+              >
+                <mat-icon>close</mat-icon>
+              </button>
+            </div>
+            <div class="booking-picker__list">
+              @if (loadingBookings()) {
+                <p class="booking-picker__empty">Đang tải đơn đặt vé...</p>
+              } @else if (myBookings().length === 0) {
+                <p class="booking-picker__empty">Bạn chưa có đơn đặt vé nào.</p>
+              } @else {
+                @for (b of myBookings(); track b.id) {
+                  <button
+                    type="button"
+                    class="booking-picker__item"
+                    (click)="sendBookingCard(b)"
+                  >
+                    <div class="booking-picker__row">
+                      <strong>{{ b.booking_code }}</strong>
+                      <span>{{ bookingStatusLabel(b.status) }}</span>
+                    </div>
+                    <span class="booking-picker__sub">
+                      {{ formatMoney(b.total_amount) }}
+                    </span>
+                  </button>
+                }
+              }
+            </div>
+          </div>
+        }
 
         <footer class="chat-panel__footer">
           @if (conversation()?.status === 'CLOSED') {
@@ -67,12 +148,35 @@
             </div>
           } @else {
             <div class="chat-input-row">
+              <label
+                class="chat-tool-btn"
+                [class.chat-tool-btn--disabled]="uploading()"
+                title="Gửi ảnh đính kèm (tối đa 5MB)"
+              >
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  hidden
+                  [disabled]="uploading()"
+                  (change)="onImageSelected($event)"
+                />
+                <mat-icon>{{ uploading() ? 'hourglass_top' : 'image' }}</mat-icon>
+              </label>
+              <button
+                type="button"
+                class="chat-tool-btn"
+                title="Gửi mã đặt chỗ"
+                aria-label="Chọn đơn đặt vé"
+                (click)="toggleBookingPicker()"
+              >
+                <mat-icon>confirmation_number</mat-icon>
+              </button>
               <textarea
                 class="chat-input"
                 rows="1"
                 placeholder="Nhập tin nhắn hỗ trợ..."
                 [ngModel]="draftText()"
-                (ngModelChange)="draftText.set($event)"
+                (ngModelChange)="onDraftChange($event)"
                 (keydown)="onKeydown($event)"
               ></textarea>
               <button
@@ -99,6 +203,33 @@
     >
       <mat-icon>{{ isOpen() ? 'keyboard_arrow_down' : 'chat' }}</mat-icon>
       <span class="chat-fab__label">Hỗ trợ</span>
+      @if (!isOpen() && unreadCount() > 0) {
+        <span class="chat-fab__badge">{{ unreadCount() > 99 ? '99+' : unreadCount() }}</span>
+      }
     </button>
   </div>
+
+  @if (previewImageUrl(); as imgUrl) {
+    <div
+      class="chat-lightbox"
+      role="dialog"
+      aria-label="Xem ảnh đính kèm"
+      (click)="closeImagePreview()"
+    >
+      <button
+        type="button"
+        class="chat-lightbox__close"
+        aria-label="Đóng xem ảnh"
+        (click)="closeImagePreview()"
+      >
+        <mat-icon>close</mat-icon>
+      </button>
+      <img
+        class="chat-lightbox__img"
+        [src]="imgUrl"
+        alt="Ảnh đính kèm phóng to"
+        (click)="$event.stopPropagation()"
+      />
+    </div>
+  }
 }

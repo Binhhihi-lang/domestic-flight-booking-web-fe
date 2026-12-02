@@ -10,6 +10,7 @@
 }
 
 .chat-fab {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: var(--sp-sm);
@@ -32,10 +33,29 @@
   transform: translateY(-1px);
 }
 
+.chat-fab__badge {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--color-danger);
+  color: var(--color-on-primary);
+  font-size: var(--text-caption);
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: var(--shadow-sm);
+}
+
 .chat-panel {
-  width: 376px;
+  position: relative;
+  width: 384px;
   max-width: calc(100vw - 24px);
-  height: 520px;
+  height: 540px;
   max-height: calc(100vh - 110px);
   display: flex;
   flex-direction: column;
@@ -169,7 +189,7 @@
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  max-width: 82%;
+  max-width: 84%;
 }
 
 .chat-msg--own {
@@ -199,6 +219,69 @@
   border-color: transparent;
 }
 
+.chat-msg__bubble--media {
+  padding: 4px;
+  background: transparent;
+  border-color: transparent;
+}
+
+.chat-img-btn {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: zoom-in;
+  display: block;
+}
+
+.chat-img {
+  display: block;
+  max-width: 220px;
+  max-height: 220px;
+  border-radius: var(--radius);
+  object-fit: cover;
+  border: 1px solid var(--color-border);
+}
+
+.booking-card {
+  min-width: 210px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.booking-card__head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--text-small);
+}
+
+.booking-card__head mat-icon {
+  font-size: 16px;
+  width: 16px;
+  height: 16px;
+}
+
+.booking-card__status {
+  margin-left: auto;
+  font-size: var(--text-caption);
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
+}
+
+.chat-msg--own .booking-card__status {
+  background: rgba(255, 255, 255, 0.2);
+  color: var(--color-on-primary);
+}
+
+.booking-card__meta {
+  margin: 0;
+  font-size: var(--text-caption);
+  opacity: 0.9;
+}
+
 .chat-msg__text {
   margin: 0;
   font-size: var(--text-small);
@@ -206,11 +289,102 @@
   white-space: pre-wrap;
 }
 
-.chat-msg__time {
+.chat-msg__foot {
+  display: flex;
+  align-items: center;
+  gap: 4px;
   margin-top: 2px;
   padding: 0 4px;
   font-size: var(--text-caption);
   color: var(--color-ink-subtle);
+}
+
+.chat-msg__seen {
+  color: var(--color-primary);
+  font-weight: 500;
+}
+
+.chat-typing {
+  font-size: var(--text-caption);
+  color: var(--color-ink-muted);
+  font-style: italic;
+  padding: 2px 6px;
+}
+
+.booking-picker {
+  border-top: 1px solid var(--color-border);
+  background: var(--color-surface);
+  max-height: 180px;
+  display: flex;
+  flex-direction: column;
+}
+
+.booking-picker__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px var(--sp-md);
+  border-bottom: 1px solid var(--color-border-soft);
+  font-size: var(--text-caption);
+  font-weight: 600;
+  color: var(--color-ink);
+}
+
+.booking-picker__close {
+  border: 0;
+  background: transparent;
+  color: var(--color-ink-muted);
+  cursor: pointer;
+  display: inline-flex;
+  padding: 2px;
+}
+
+.booking-picker__close mat-icon {
+  font-size: 16px;
+  width: 16px;
+  height: 16px;
+}
+
+.booking-picker__list {
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.booking-picker__empty {
+  margin: 0;
+  padding: var(--sp-md);
+  text-align: center;
+  font-size: var(--text-caption);
+  color: var(--color-ink-muted);
+}
+
+.booking-picker__item {
+  border: 0;
+  border-bottom: 1px solid var(--color-border-soft);
+  background: transparent;
+  text-align: left;
+  padding: 8px var(--sp-md);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.booking-picker__item:hover {
+  background: var(--color-primary-soft);
+}
+
+.booking-picker__row {
+  display: flex;
+  justify-content: space-between;
+  font-size: var(--text-caption);
+  color: var(--color-ink);
+}
+
+.booking-picker__sub {
+  font-size: var(--text-caption);
+  color: var(--color-ink-muted);
 }
 
 .chat-panel__footer {
@@ -222,14 +396,38 @@
 .chat-input-row {
   display: flex;
   align-items: flex-end;
-  gap: var(--sp-sm);
+  gap: 6px;
+}
+
+.chat-tool-btn {
+  width: 34px;
+  height: 38px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-ink-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.chat-tool-btn:hover {
+  background: var(--color-bg);
+  color: var(--color-primary);
+}
+
+.chat-tool-btn--disabled {
+  opacity: 0.45;
+  pointer-events: none;
 }
 
 .chat-input {
   flex: 1;
   min-height: 38px;
   max-height: 96px;
-  padding: 8px 12px;
+  padding: 8px 10px;
   border: 1px solid var(--color-border);
   border-radius: var(--radius);
   background: var(--color-bg);
@@ -282,6 +480,40 @@
   font-size: var(--text-caption);
   font-weight: 600;
   cursor: pointer;
+}
+
+.chat-lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  background: rgba(3, 18, 26, 0.8);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--sp-xl);
+}
+
+.chat-lightbox__close {
+  position: absolute;
+  top: var(--sp-lg);
+  right: var(--sp-lg);
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--color-surface);
+  color: var(--color-ink);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.chat-lightbox__img {
+  max-width: 90vw;
+  max-height: 85vh;
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
 }
 
 .chat-spin {
