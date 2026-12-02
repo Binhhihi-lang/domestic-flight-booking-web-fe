@@ -161,4 +161,26 @@ describe('NotificationBell Component', () => {
     expect(navSpy).toHaveBeenCalledWith('/account');
     expect(fixture.nativeElement.querySelector('[data-testid="notif-panel"]')).toBeNull();
   });
+
+  it('bấm "Xem tất cả thông báo" điều hướng tới trang danh sách thông báo tương ứng', async () => {
+    const router = TestBed.inject(Router);
+    const navSpy = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
+
+    const fixture = TestBed.createComponent(NotificationBell);
+    fixture.detectChanges();
+
+    const btn = fixture.nativeElement.querySelector('.notif__btn') as HTMLButtonElement;
+    btn.click();
+    fixture.detectChanges();
+
+    const viewAllBtn = fixture.nativeElement.querySelector(
+      '[data-testid="notif-view-all"]',
+    ) as HTMLButtonElement;
+    expect(viewAllBtn).toBeTruthy();
+    viewAllBtn.click();
+    fixture.detectChanges();
+
+    expect(navSpy).toHaveBeenCalledWith('/account/notifications');
+    expect(fixture.nativeElement.querySelector('[data-testid="notif-panel"]')).toBeNull();
+  });
 });

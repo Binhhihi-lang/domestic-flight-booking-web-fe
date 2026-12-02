@@ -98,6 +98,14 @@ export class NotificationBell implements OnInit, OnDestroy {
       .subscribe();
   }
 
+  protected onViewAll(): void {
+    this.open.set(false);
+    const target = this.router.url.startsWith('/admin')
+      ? '/admin/notifications'
+      : '/account/notifications';
+    this.router.navigateByUrl(target);
+  }
+
   /** Đóng dropdown khi người dùng click ra ngoài vùng chuông. */
   @HostListener('document:click', ['$event'])
   onDocumentClick(event: MouseEvent): void {

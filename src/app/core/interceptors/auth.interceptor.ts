@@ -1,6 +1,6 @@
 import { HttpErrorResponse, HttpInterceptorFn } from '@angular/common/http';
 import { inject } from '@angular/core';
-import { catchError, throwError } from 'rxjs';
+import { Observable, catchError, finalize, map, shareReplay, switchMap, throwError } from 'rxjs';
 import { ApiCode, ApiResponse, FieldError } from '@core/models/api-response.model';
 import { AuthService } from '@core/services/auth.service';
 import { TokenService } from '@core/services/token.service';
@@ -8,7 +8,9 @@ import { TokenService } from '@core/services/token.service';
 /**
  * Gắn access token vào request và xử lý lỗi tập trung.
  *
- * - 401 (1002): token thiếu/hết hạn → xóa phiên để guard đưa về trang đăng nhập.
+ * - 401 (1002): nếu có `refresh_token` và không phải endpoint `/auth/*` công khai,
+ *   tự động gọi `POST /api/auth/refresh` một lần (single-flight cho nhiều request song song)
+ *   rồi retry request ban đầu với token mới; nếu refresh thất bại thì xóa phiên.
  * - Các mã lỗi khác: chuyển envelope của Backend thành `Error` với message
  *   hiển thị được, để component chỉ cần `error.message`.
  *
@@ -16,7 +18,9 @@ import { TokenService } from '@core/services/token.service';
  * localStorage sẽ bị `BearerTokenAuthenticationFilter` giải mã thất bại và trả
  * 401 NGAY, chặn luôn chính request đăng nhập — kể cả khi endpoint đó permitAll.
  */
-const PUBLIC_AUTH_PATHS = ['/auth/login', '/auth/register', '/auth/password-reset'];
+const PUBLIC_AUTH_PATHS = ['/auth/login', '/auth/register', '/auth/refresh', '/auth/password-reset'];
+
+let refreshInFlight$: Observable<string> | null = null;
 
 export const authInterceptor: HttpInterceptorFn = (req, next) => {
   const authService = inject(AuthService);
@@ -24,15 +28,51 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
   const token = tokenService.getToken();
   const isPublicAuth = PUBLIC_AUTH_PATHS.some((path) => req.url.includes(path));
 
-  const authorizedReq = token && !isPublicAuth
-    ? req.clone({ setHeaders: { Authorization: `Bearer ${token}` } })
-    : req;
+  const authorizedReq =
+    token && !isPublicAuth ? req.clone({ setHeaders: { Authorization: `Bearer ${token}` } }) : req;
 
   return next(authorizedReq).pipe(
     catchError((error: HttpErrorResponse) => {
       const body = error.error as ApiResponse<unknown> | null;
+      const isUnauthorized = error.status === 401 || body?.code === ApiCode.UNAUTHENTICATED;
 
-      if (error.status === 401 || body?.code === ApiCode.UNAUTHENTICATED) {
+      if (isUnauthorized && !isPublicAuth) {
+        const refreshToken = tokenService.getRefreshToken();
+        if (!refreshToken) {
+          authService.clearSession();
+          return throwError(() => new Error(extractMessage(error, body)));
+        }
+
+        if (!refreshInFlight$) {
+          refreshInFlight$ = authService.refreshToken().pipe(
+            map((res) => res.data.access_token),
+            catchError((refreshErr) => {
+              authService.clearSession();
+              return throwError(() => refreshErr);
+            }),
+            finalize(() => {
+              refreshInFlight$ = null;
+            }),
+            shareReplay(1),
+          );
+        }
+
+        return refreshInFlight$.pipe(
+          switchMap((newToken) =>
+            next(req.clone({ setHeaders: { Authorization: `Bearer ${newToken}` } })).pipe(
+              catchError((retryErr: HttpErrorResponse) => {
+                const retryBody = retryErr.error as ApiResponse<unknown> | null;
+                if (retryErr.status === 401 || retryBody?.code === ApiCode.UNAUTHENTICATED) {
+                  authService.clearSession();
+                }
+                return throwError(() => new Error(extractMessage(retryErr, retryBody)));
+              }),
+            ),
+          ),
+        );
+      }
+
+      if (isUnauthorized) {
         authService.clearSession();
       }
 

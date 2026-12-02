@@ -53,11 +53,32 @@ export class AuthService {
   login(payload: LoginRequest): Observable<ApiResponse<LoginResponse>> {
     return this.http.post<ApiResponse<LoginResponse>>(`${this.baseUrl}/auth/login`, payload).pipe(
       tap((res) => {
-        this.tokenService.setToken(res.data.access_token);
-        this.tokenService.setUser(res.data.user);
-        this.currentUserSignal.set(res.data.user);
+        this.applySession(res.data);
       }),
     );
+  }
+
+  /** Làm mới cặp access/refresh token bằng `refresh_token` đang lưu. */
+  refreshToken(): Observable<ApiResponse<LoginResponse>> {
+    const refreshToken = this.tokenService.getRefreshToken() ?? '';
+    return this.http
+      .post<ApiResponse<LoginResponse>>(`${this.baseUrl}/auth/refresh`, {
+        refresh_token: refreshToken,
+      })
+      .pipe(
+        tap((res) => {
+          this.applySession(res.data);
+        }),
+      );
+  }
+
+  private applySession(data: LoginResponse): void {
+    this.tokenService.setToken(data.access_token);
+    if (data.refresh_token) {
+      this.tokenService.setRefreshToken(data.refresh_token);
+    }
+    this.tokenService.setUser(data.user);
+    this.currentUserSignal.set(data.user);
   }
 
   logout(): Observable<ApiResponse<null>> {

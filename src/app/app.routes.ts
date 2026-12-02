@@ -273,6 +273,14 @@ export const routes: Routes = [
               ),
             data: { title: 'Đổi mật khẩu' },
           },
+          {
+            path: 'notifications',
+            loadComponent: () =>
+              import('@shared/pages/notifications/notification-list').then(
+                (m) => m.NotificationListPage,
+              ),
+            data: { title: 'Thông báo' },
+          },
         ],
       },
       {
@@ -499,6 +507,14 @@ export const routes: Routes = [
         loadComponent: () =>
           import('@features/admin/pages/profile/admin-profile').then((m) => m.AdminProfile),
         data: { title: 'Hồ sơ cá nhân' },
+      },
+      {
+        path: 'notifications',
+        loadComponent: () =>
+          import('@shared/pages/notifications/notification-list').then(
+            (m) => m.NotificationListPage,
+          ),
+        data: { title: 'Thông báo' },
       },
     ],
   },
