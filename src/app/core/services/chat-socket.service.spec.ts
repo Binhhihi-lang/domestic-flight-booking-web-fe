@@ -62,6 +62,10 @@ class MockStompClient {
     this.config.onWebSocketClose?.({} as never);
   }
 
+  triggerDebug(message: string): void {
+    this.config.debug?.(message);
+  }
+
   emitMessage(destination: string, payload: unknown): void {
     this.subscriptions.get(destination)?.({ body: JSON.stringify(payload) });
   }
@@ -187,5 +191,28 @@ describe('ChatSocketService — STOMP WebSocket client & signals', () => {
 
     sub.unsubscribe();
     expect(client.subscriptions.has('/topic/chat/conversations/10')).toBe(false);
+  });
+
+  it('debug: ghi log frame STOMP qua console.debug và che JWT trong header Authorization', () => {
+    const debugSpy = vi.spyOn(console, 'debug').mockImplementation(() => undefined);
+    try {
+      service.connect();
+      const client = mockInstances[0];
+      client.triggerDebug('>>> CONNECT\nAuthorization:Bearer eyJhbGciOiJIUzI1NiJ9.secret.sig\n\n');
+      client.triggerDebug('>>> CONNECT\nAuthorization: Bearer another.jwt.token\n\n');
+
+      expect(debugSpy).toHaveBeenNthCalledWith(
+        1,
+        '[WS-STOMP]',
+        '>>> CONNECT\nAuthorization:Bearer ***\n\n',
+      );
+      expect(debugSpy).toHaveBeenNthCalledWith(
+        2,
+        '[WS-STOMP]',
+        '>>> CONNECT\nAuthorization: Bearer ***\n\n',
+      );
+    } finally {
+      debugSpy.mockRestore();
+    }
   });
 });

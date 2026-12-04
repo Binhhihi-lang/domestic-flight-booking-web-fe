@@ -75,6 +75,11 @@ export class ChatSocketService implements OnDestroy {
     return 'ws://localhost:8080/ws';
   }
 
+  /** Ẩn giá trị JWT trong log frame STOMP để tránh lộ token ra Console. */
+  static sanitizeDebugMessage(message: string): string {
+    return message.replace(/(Authorization:\s*Bearer\s+)[^\r\n\s]+/gi, '$1***');
+  }
+
   /** Kích hoạt kết nối STOMP (idempotent — an toàn khi nhiều component cùng gọi). */
   connect(): void {
     const token = this.tokenService.getToken();
@@ -94,6 +99,9 @@ export class ChatSocketService implements OnDestroy {
       reconnectDelay: 5000,
       heartbeatIncoming: 10000,
       heartbeatOutgoing: 10000,
+      debug: (message: string) => {
+        console.debug('[WS-STOMP]', ChatSocketService.sanitizeDebugMessage(message));
+      },
       beforeConnect: () => {
         const latestToken = this.tokenService.getToken();
         client.connectHeaders = latestToken ? { Authorization: `Bearer ${latestToken}` } : {};
