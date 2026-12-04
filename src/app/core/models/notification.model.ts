@@ -3,7 +3,7 @@
  * Khớp đặc tả `00-nghiep-vu-thong-bao.md` và Backend `NotificationResponse` / `UnreadCountResponse`.
  */
 
-/** 9 loại sự kiện thông báo nghiệp vụ (nhóm A: Chuyến bay, B: Đặt chỗ & Vé, C: Khuyến mãi). */
+/** Các loại sự kiện thông báo nghiệp vụ (Chuyến bay, Đặt chỗ & Vé, Khuyến mãi, Chat hỗ trợ). */
 export type NotificationType =
   | 'FLIGHT_SCHEDULE_CHANGED'
   | 'FLIGHT_DELAYED'
@@ -13,7 +13,9 @@ export type NotificationType =
   | 'BOOKING_CANCELLED'
   | 'ETICKET_ISSUED'
   | 'VOUCHER_ASSIGNED'
-  | 'VOUCHER_EXPIRING';
+  | 'VOUCHER_EXPIRING'
+  | 'CHAT_MESSAGE'
+  | 'CHAT_CONVERSATION_ASSIGNED';
 
 /** Một bản ghi thông báo trả về từ `GET /api/notifications`. */
 export interface NotificationItem {

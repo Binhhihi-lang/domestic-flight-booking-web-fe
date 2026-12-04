@@ -1,4 +1,4 @@
-<div class="inbox-shell">
+<div class="inbox-shell" [attr.data-mobile-view]="mobileView()">
   <!-- Cột trái: Danh sách hội thoại -->
   <aside class="inbox-list-col" aria-label="Danh sách hội thoại hỗ trợ">
     <div class="inbox-list-header">
@@ -88,16 +88,34 @@
   <section class="inbox-chat-col" aria-label="Khung trò chuyện">
     @if (selectedConversation(); as conv) {
       <header class="chat-head">
-        <div class="chat-head__info">
-          <h3 class="chat-head__name">{{ conv.customer_name }}</h3>
-          <div class="chat-head__sub">
-            <span class="status-pill" [attr.data-status]="conv.status">
-              {{ statusLabel(conv.status) }}
-            </span>
-            @if (conv.assigned_staff_name) {
-              <span>Phụ trách: <strong>{{ conv.assigned_staff_name }}</strong></span>
-            }
+        <div class="chat-head__lead">
+          <button
+            type="button"
+            class="mobile-nav-btn"
+            aria-label="Quay lại danh sách hội thoại"
+            (click)="showMobileList()"
+          >
+            <mat-icon>arrow_back</mat-icon>
+          </button>
+          <div class="chat-head__info">
+            <h3 class="chat-head__name">{{ conv.customer_name }}</h3>
+            <div class="chat-head__sub">
+              <span class="status-pill" [attr.data-status]="conv.status">
+                {{ statusLabel(conv.status) }}
+              </span>
+              @if (conv.assigned_staff_name) {
+                <span>Phụ trách: <strong>{{ conv.assigned_staff_name }}</strong></span>
+              }
+            </div>
           </div>
+          <button
+            type="button"
+            class="mobile-nav-btn mobile-nav-btn--info"
+            aria-label="Xem thông tin khách hàng"
+            (click)="toggleMobileInfo()"
+          >
+            <mat-icon>info</mat-icon>
+          </button>
         </div>
 
         <div class="chat-head__actions">
@@ -174,6 +192,12 @@
                   class="msg-row__bubble"
                   [class.msg-row__bubble--media]="msg.message_type === 'IMAGE'"
                 >
+                  @if (msg.reply_to; as reply) {
+                    <div class="msg-row__reply">
+                      <strong>{{ reply.sender_name || 'Hệ thống' }}</strong>
+                      <span>{{ replyPreviewText(reply) }}</span>
+                    </div>
+                  }
                   @if (msg.message_type === 'IMAGE' && msg.attachment_url) {
                     <button
                       type="button"
@@ -186,6 +210,7 @@
                         [src]="msg.attachment_url"
                         alt="Ảnh đính kèm"
                         loading="lazy"
+                        (load)="scrollToBottom()"
                       />
                     </button>
                   } @else if (msg.message_type === 'BOOKING_CARD' && msg.booking) {
@@ -220,6 +245,17 @@
                   @if (isStaffMessage(msg) && msg.id === lastStaffMessageId() && msg.is_read) {
                     <span class="msg-row__seen">· Đã xem</span>
                   }
+                  @if (canReply()) {
+                    <button
+                      type="button"
+                      class="msg-row__reply-action"
+                      [attr.aria-label]="'Trả lời tin nhắn của ' + replySenderName(msg)"
+                      (click)="replyToMessage(msg)"
+                    >
+                      <mat-icon>reply</mat-icon>
+                      <span>Trả lời</span>
+                    </button>
+                  }
                 </div>
               </div>
             }
@@ -240,6 +276,17 @@
             <span>{{ replyBlockedReason() }}</span>
           </div>
         } @else {
+          @if (replyingTo(); as reply) {
+            <div class="composer-replying">
+              <div>
+                <strong>Đang trả lời {{ replySenderName(reply) }}</strong>
+                <span>{{ replyPreviewText(reply) }}</span>
+              </div>
+              <button type="button" aria-label="Hủy trả lời" (click)="cancelReply()">
+                <mat-icon>close</mat-icon>
+              </button>
+            </div>
+          }
           <div class="composer-row">
             <label
               class="composer-tool-btn"
@@ -256,11 +303,12 @@
               <mat-icon>{{ uploading() ? 'hourglass_top' : 'image' }}</mat-icon>
             </label>
             <textarea
+              #composerInput
               class="composer-input"
               rows="2"
               placeholder="Nhập phản hồi cho khách hàng (Enter để gửi, Shift+Enter xuống dòng)..."
-              [ngModel]="draftText()"
-              (ngModelChange)="onDraftChange($event)"
+              [value]="draftText()"
+              (input)="onDraftInput($event)"
               (keydown)="onKeydown($event)"
             ></textarea>
             <button
@@ -285,6 +333,17 @@
 
   <!-- Cột phải: Thông tin khách hàng & đơn đặt vé liên quan -->
   <aside class="inbox-info-col" aria-label="Thông tin khách hàng và đơn đặt vé">
+    <div class="info-mobile-bar">
+      <button
+        type="button"
+        class="mobile-nav-btn"
+        aria-label="Quay lại khung chat"
+        (click)="toggleMobileInfo()"
+      >
+        <mat-icon>arrow_back</mat-icon>
+      </button>
+      <span>Thông tin hỗ trợ</span>
+    </div>
     @if (selectedConversation(); as conv) {
       <div class="info-section">
         <h3 class="info-section__title">Thông tin khách hàng</h3>

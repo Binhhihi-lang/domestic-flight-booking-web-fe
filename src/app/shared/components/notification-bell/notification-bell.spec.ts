@@ -183,4 +183,55 @@ describe('NotificationBell Component', () => {
     expect(navSpy).toHaveBeenCalledWith('/account/notifications');
     expect(fixture.nativeElement.querySelector('[data-testid="notif-panel"]')).toBeNull();
   });
+
+  it('hiển thị đúng icon/tone và điều hướng tới khung chat khi bấm thông báo CHAT_MESSAGE và CHAT_CONVERSATION_ASSIGNED', async () => {
+    const router = TestBed.inject(Router);
+    const navSpy = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
+
+    itemsSignal.set([
+      {
+        id: 20,
+        type: 'CHAT_MESSAGE',
+        title: 'Nhân viên hỗ trợ Minh đã trả lời tin nhắn',
+        body: 'Chào bạn, tôi có thể hỗ trợ gì?',
+        link_url: '/?openChat=1&conversationId=77',
+        is_read: false,
+        read_at: null,
+        created_at: new Date().toISOString(),
+      },
+      {
+        id: 21,
+        type: 'CHAT_CONVERSATION_ASSIGNED',
+        title: 'Bạn được chuyển tiếp cuộc hội thoại hỗ trợ',
+        body: 'Admin đã chuyển tiếp hội thoại của khách hàng An cho bạn.',
+        link_url: '/admin/support-chat?conversationId=77',
+        is_read: false,
+        read_at: null,
+        created_at: new Date().toISOString(),
+      },
+    ]);
+
+    const fixture = TestBed.createComponent(NotificationBell);
+    fixture.detectChanges();
+
+    (fixture.nativeElement.querySelector('.notif__btn') as HTMLButtonElement).click();
+    fixture.detectChanges();
+
+    const icons = Array.from(
+      fixture.nativeElement.querySelectorAll('[data-testid="notif-item"] .notif__icon mat-icon'),
+    ).map((el) => (el as HTMLElement).textContent?.trim());
+    expect(icons).toEqual(['chat', 'assignment_ind']);
+
+    const items = fixture.nativeElement.querySelectorAll('[data-testid="notif-item"]');
+    (items[0] as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(navSpy).toHaveBeenCalledWith('/?openChat=1&conversationId=77');
+
+    (fixture.nativeElement.querySelector('.notif__btn') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    const itemsAgain = fixture.nativeElement.querySelectorAll('[data-testid="notif-item"]');
+    (itemsAgain[1] as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(navSpy).toHaveBeenCalledWith('/admin/support-chat?conversationId=77');
+  });
 });

@@ -62,11 +62,21 @@ export interface ChatMessage {
   message_type: ChatMessageType;
   content: string;
   attachment_url: string | null;
+  reply_to?: ChatReplyPreview | null;
   booking: ChatBookingSummary | null;
   is_read: boolean;
   read_at: string | null;
   client_temp_id: string | null;
   created_at: string;
+}
+
+export interface ChatReplyPreview {
+  id: number;
+  sender_name: string | null;
+  sender_role: ChatSenderRole;
+  message_type: ChatMessageType;
+  content: string;
+  attachment_url: string | null;
 }
 
 export interface ChatEventMessage {
@@ -110,6 +120,7 @@ export interface SendChatMessageRequest {
   attachment_url?: string | null;
   booking_id?: number | null;
   client_temp_id?: string | null;
+  reply_to_message_id?: number | null;
 }
 
 export interface ChatTypingRequest {
