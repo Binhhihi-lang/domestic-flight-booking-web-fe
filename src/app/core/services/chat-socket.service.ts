@@ -54,10 +54,13 @@ export class ChatSocketService implements OnDestroy {
   private hasConnectedOnce = false;
   private readonly subscriptions = new Map<string, ActiveSubscriptionEntry>();
 
-  /** Suy ra WebSocket URL từ `environment.apiBaseUrl` (ví dụ `http://localhost:8080/api` → `ws://localhost:8080/ws`). */
+  /** Suy ra WebSocket URL từ `environment.apiBaseUrl` (ví dụ `http://localhost:8080/api` → `ws://localhost:8080/ws`, `/api` → `ws(s)://<host>/ws`). */
   static resolveBrokerUrl(apiBaseUrl: string): string {
     const trimmed = apiBaseUrl.trim().replace(/\/+$/, '');
     const withoutApi = trimmed.replace(/\/api$/i, '');
+    if (withoutApi.startsWith('wss://') || withoutApi.startsWith('ws://')) {
+      return withoutApi.endsWith('/ws') ? withoutApi : `${withoutApi}/ws`;
+    }
     if (withoutApi.startsWith('https://')) {
       return `wss://${withoutApi.slice('https://'.length)}/ws`;
     }
@@ -66,7 +69,8 @@ export class ChatSocketService implements OnDestroy {
     }
     if (typeof window !== 'undefined' && window.location?.host) {
       const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      return `${protocol}//${window.location.host}/ws`;
+      const basePath = withoutApi.startsWith('/') ? withoutApi : '';
+      return `${protocol}//${window.location.host}${basePath}/ws`;
     }
     return 'ws://localhost:8080/ws';
   }

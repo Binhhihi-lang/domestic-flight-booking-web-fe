@@ -381,6 +381,10 @@ export class NotificationListPage implements OnInit {
       case 'VOUCHER_ASSIGNED':
       case 'VOUCHER_EXPIRING':
         return 'redeem';
+      case 'CHAT_MESSAGE':
+        return 'chat';
+      case 'CHAT_CONVERSATION_ASSIGNED':
+        return 'assignment_ind';
       default:
         return 'notifications';
     }
@@ -395,10 +399,12 @@ export class NotificationListPage implements OnInit {
       case 'FLIGHT_SCHEDULE_CHANGED':
       case 'BOOKING_PAYMENT_EXPIRING':
       case 'VOUCHER_EXPIRING':
+      case 'CHAT_CONVERSATION_ASSIGNED':
         return 'warning';
       case 'BOOKING_CONFIRMED':
       case 'ETICKET_ISSUED':
         return 'success';
+      case 'CHAT_MESSAGE':
       default:
         return 'info';
     }

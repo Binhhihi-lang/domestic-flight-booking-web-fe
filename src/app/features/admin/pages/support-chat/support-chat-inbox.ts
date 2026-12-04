@@ -10,7 +10,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { MatIconModule } from '@angular/material/icon';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { Subscription } from 'rxjs';
@@ -22,6 +22,7 @@ import {
   ChatMessage,
   ChatSupportTab,
 } from '@core/models/chat.model';
+import { formatVnTime } from '@core/utils/datetime';
 import { AuthService } from '@core/services/auth.service';
 import { ChatApiService } from '@core/services/chat-api.service';
 import { ChatSocketService } from '@core/services/chat-socket.service';
@@ -60,8 +61,12 @@ export class SupportChatInbox implements OnDestroy {
   private readonly chatApi = inject(ChatApiService);
   protected readonly chatSocket = inject(ChatSocketService);
   private readonly snackBar = inject(MatSnackBar);
+  private readonly route = inject(ActivatedRoute, { optional: true });
 
   private readonly messagesContainer = viewChild<ElementRef<HTMLDivElement>>('messagesContainer');
+  private readonly composerInput = viewChild<ElementRef<HTMLTextAreaElement>>('composerInput');
+
+  protected readonly mobileView = signal<'list' | 'chat' | 'info'>('list');
 
   protected readonly tabs = SUPPORT_TABS;
   protected readonly activeTab = signal<ChatSupportTab>('WAITING');
@@ -75,6 +80,7 @@ export class SupportChatInbox implements OnDestroy {
   protected readonly conversations = signal<ChatConversation[]>([]);
   protected readonly selectedConversation = signal<ChatConversation | null>(null);
   protected readonly messages = signal<ChatMessage[]>([]);
+  protected readonly replyingTo = signal<ChatMessage | null>(null);
   protected readonly draftText = signal('');
   protected readonly typingActorName = signal<string | null>(null);
   protected readonly previewImageUrl = signal<string | null>(null);
@@ -164,9 +170,11 @@ export class SupportChatInbox implements OnDestroy {
 
   private queueSub: Subscription | null = null;
   private convSub: Subscription | null = null;
+  private queryParamSub: Subscription | null = null;
   private searchTimer: ReturnType<typeof setTimeout> | null = null;
   private remoteTypingTimer: ReturnType<typeof setTimeout> | null = null;
   private localTypingStopTimer: ReturnType<typeof setTimeout> | null = null;
+  private scrollRafId: number | null = null;
   private isLocalTyping = false;
   private lastReconnectCount = 0;
 
@@ -175,11 +183,31 @@ export class SupportChatInbox implements OnDestroy {
     this.loadConversations();
     this.subscribeQueue();
 
+    if (this.route) {
+      this.queryParamSub = this.route.queryParamMap.subscribe((params) => {
+        const rawId = params.get('conversationId');
+        const convId = rawId ? Number(rawId) : NaN;
+        if (Number.isInteger(convId) && convId > 0) {
+          this.openConversationById(convId);
+        }
+      });
+    }
+
     effect(() => {
       const count = this.chatSocket.reconnectedCount();
       if (count > 0 && count !== this.lastReconnectCount) {
         this.lastReconnectCount = count;
         this.syncAfterReconnect();
+      }
+    });
+
+    effect(() => {
+      const convId = this.selectedConversation()?.id;
+      const msgCount = this.messages().length;
+      const typing = this.typingActorName();
+      const view = this.mobileView();
+      if (convId && (msgCount > 0 || typing) && view !== 'info') {
+        this.scrollToBottom();
       }
     });
   }
@@ -225,15 +253,45 @@ export class SupportChatInbox implements OnDestroy {
   }
 
   protected selectConversation(conv: ChatConversation): void {
+    this.mobileView.set('chat');
     if (this.selectedConversation()?.id === conv.id) {
+      this.scrollToBottom();
       return;
     }
     this.stopLocalTyping();
     this.typingActorName.set(null);
+    this.replyingTo.set(null);
     this.selectedConversation.set(conv);
     this.messages.set([]);
     this.subscribeConversation(conv.id);
     this.loadMessages(conv.id);
+  }
+
+  protected showMobileList(): void {
+    this.mobileView.set('list');
+  }
+
+  protected toggleMobileInfo(): void {
+    this.mobileView.update((view) => (view === 'info' ? 'chat' : 'info'));
+  }
+
+  private openConversationById(conversationId: number): void {
+    const existing = this.conversations().find((c) => c.id === conversationId);
+    if (existing) {
+      this.selectConversation(existing);
+      return;
+    }
+    this.chatApi.getConversationDetail(conversationId).subscribe({
+      next: (detail) => {
+        const targetTab: ChatSupportTab = detail.status === 'CLOSED' ? 'CLOSED' : 'ALL';
+        if (this.activeTab() !== targetTab) {
+          this.activeTab.set(targetTab);
+        }
+        this.upsertConversationInList(detail);
+        this.selectConversation(detail);
+      },
+      error: () => undefined,
+    });
   }
 
   protected assignSelected(): void {
@@ -367,6 +425,11 @@ export class SupportChatInbox implements OnDestroy {
     });
   }
 
+  protected onDraftInput(event: Event): void {
+    const target = event.target as HTMLTextAreaElement | null;
+    this.onDraftChange(target?.value ?? '');
+  }
+
   protected onDraftChange(value: string): void {
     this.draftText.set(value);
     const conv = this.selectedConversation();
@@ -400,7 +463,9 @@ export class SupportChatInbox implements OnDestroy {
     }
 
     this.stopLocalTyping();
-    this.draftText.set('');
+    const reply = this.replyingTo();
+    this.replyingTo.set(null);
+    this.setDraftValue('');
     this.dispatchMessage(
       conv.id,
       {
@@ -408,9 +473,45 @@ export class SupportChatInbox implements OnDestroy {
         message_type: 'TEXT',
         content: text,
         client_temp_id: this.buildTempId(),
+        ...(reply ? { reply_to_message_id: reply.id } : {}),
       },
-      () => this.draftText.set(text),
+      () => {
+        this.setDraftValue(text);
+        this.replyingTo.set(reply);
+      },
     );
+  }
+
+  private setDraftValue(value: string): void {
+    this.draftText.set(value);
+    const inputEl = this.composerInput()?.nativeElement;
+    if (inputEl && inputEl.value !== value) {
+      inputEl.value = value;
+    }
+  }
+
+  protected replyToMessage(message: ChatMessage): void {
+    if (this.canReply() && message.message_type !== 'SYSTEM_NOTICE') {
+      this.replyingTo.set(message);
+    }
+  }
+
+  protected cancelReply(): void {
+    this.replyingTo.set(null);
+  }
+
+  protected replyPreviewText(message: {
+    message_type: ChatMessage['message_type'] | null;
+    content: string | null;
+  }): string {
+    if (message.message_type === 'IMAGE') {
+      return 'Ảnh đính kèm';
+    }
+    return message.content || 'Đơn đặt vé';
+  }
+
+  protected replySenderName(message: Pick<ChatMessage, 'sender_name'>): string {
+    return message.sender_name || 'Hệ thống';
   }
 
   protected onImageSelected(event: Event): void {
@@ -445,13 +546,16 @@ export class SupportChatInbox implements OnDestroy {
           });
           return;
         }
+        const reply = this.replyingTo();
+        this.replyingTo.set(null);
         this.dispatchMessage(conv.id, {
           conversation_id: conv.id,
           message_type: 'IMAGE',
           content: '',
           attachment_url: url,
           client_temp_id: this.buildTempId(),
-        });
+          ...(reply ? { reply_to_message_id: reply.id } : {}),
+        }, () => this.replyingTo.set(reply));
       },
       error: (err) => {
         this.uploading.set(false);
@@ -471,6 +575,9 @@ export class SupportChatInbox implements OnDestroy {
   }
 
   protected onKeydown(event: KeyboardEvent): void {
+    if (event.isComposing || event.keyCode === 229) {
+      return;
+    }
     if (event.key === 'Enter' && !event.shiftKey) {
       event.preventDefault();
       this.sendTextMessage();
@@ -525,14 +632,7 @@ export class SupportChatInbox implements OnDestroy {
   }
 
   protected formatTime(iso: string | null): string {
-    if (!iso) {
-      return '';
-    }
-    const date = new Date(iso);
-    if (Number.isNaN(date.getTime())) {
-      return '';
-    }
-    return date.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+    return formatVnTime(iso);
   }
 
   ngOnDestroy(): void {
@@ -543,6 +643,11 @@ export class SupportChatInbox implements OnDestroy {
     if (this.remoteTypingTimer !== null) {
       clearTimeout(this.remoteTypingTimer);
     }
+    if (this.scrollRafId !== null && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(this.scrollRafId);
+      this.scrollRafId = null;
+    }
+    this.queryParamSub?.unsubscribe();
     this.queueSub?.unsubscribe();
     this.convSub?.unsubscribe();
   }
@@ -643,6 +748,7 @@ export class SupportChatInbox implements OnDestroy {
       content?: string;
       attachment_url?: string;
       client_temp_id?: string;
+      reply_to_message_id?: number;
     },
     onErrorRollback?: () => void,
   ): void {
@@ -778,12 +884,21 @@ export class SupportChatInbox implements OnDestroy {
     return `staff-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   }
 
-  private scrollToBottom(): void {
-    queueMicrotask(() => {
+  protected scrollToBottom(): void {
+    if (this.scrollRafId !== null && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(this.scrollRafId);
+    }
+    const applyScroll = () => {
+      this.scrollRafId = null;
       const el = this.messagesContainer()?.nativeElement;
       if (el) {
         el.scrollTop = el.scrollHeight;
       }
-    });
+    };
+    if (typeof requestAnimationFrame === 'function') {
+      this.scrollRafId = requestAnimationFrame(applyScroll);
+    } else {
+      queueMicrotask(applyScroll);
+    }
   }
 }

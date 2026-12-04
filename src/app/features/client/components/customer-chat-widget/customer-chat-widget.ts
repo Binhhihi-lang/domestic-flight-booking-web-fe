@@ -9,7 +9,7 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
-import { FormsModule } from '@angular/forms';
+import { ActivatedRoute, Router } from '@angular/router';
 import { MatIconModule } from '@angular/material/icon';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { Subscription } from 'rxjs';
@@ -21,6 +21,7 @@ import {
   ChatMessage,
   ChatPresence,
 } from '@core/models/chat.model';
+import { formatVnTime, parseServerInstant, VN_TIME_ZONE } from '@core/utils/datetime';
 import { AuthService } from '@core/services/auth.service';
 import { BookingFlowService } from '@core/services/booking-flow.service';
 import { ChatApiService } from '@core/services/chat-api.service';
@@ -39,7 +40,7 @@ const moneyFmt = new Intl.NumberFormat('vi-VN');
 @Component({
   selector: 'app-customer-chat-widget',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, MatIconModule],
+  imports: [MatIconModule],
   templateUrl: './customer-chat-widget.html',
   styleUrl: './customer-chat-widget.css',
 })
@@ -49,8 +50,11 @@ export class CustomerChatWidget implements OnDestroy {
   private readonly chatApi = inject(ChatApiService);
   protected readonly chatSocket = inject(ChatSocketService);
   private readonly snackBar = inject(MatSnackBar);
+  private readonly route = inject(ActivatedRoute, { optional: true });
+  private readonly router = inject(Router, { optional: true });
 
   private readonly messagesContainer = viewChild<ElementRef<HTMLDivElement>>('messagesContainer');
+  private readonly composerInput = viewChild<ElementRef<HTMLTextAreaElement>>('composerInput');
 
   protected readonly isCustomer = computed(
     () => this.authService.isLoggedIn() && this.authService.roles().includes('CUSTOMER'),
@@ -59,10 +63,18 @@ export class CustomerChatWidget implements OnDestroy {
 
   protected readonly isOpen = signal(false);
   protected readonly loading = signal(false);
+  protected readonly historyOpen = signal(false);
+  protected readonly historyLoading = signal(false);
+  protected readonly historyLoadingMore = signal(false);
+  protected readonly historyError = signal(false);
+  protected readonly historyConversations = signal<ChatConversation[]>([]);
+  protected readonly historyPage = signal(1);
+  protected readonly historyTotalPages = signal(1);
   protected readonly sending = signal(false);
   protected readonly uploading = signal(false);
   protected readonly conversation = signal<ChatConversation | null>(null);
   protected readonly messages = signal<ChatMessage[]>([]);
+  protected readonly replyingTo = signal<ChatMessage | null>(null);
   protected readonly draftText = signal('');
   protected readonly unreadCount = signal(0);
   protected readonly typingActorName = signal<string | null>(null);
@@ -126,13 +138,27 @@ export class CustomerChatWidget implements OnDestroy {
 
   private convSubscription: Subscription | null = null;
   private presenceSubscription: Subscription | null = null;
+  private queryParamSubscription: Subscription | null = null;
   private remoteTypingTimer: ReturnType<typeof setTimeout> | null = null;
   private localTypingStopTimer: ReturnType<typeof setTimeout> | null = null;
+  private scrollRafId: number | null = null;
   private isLocalTyping = false;
   private preloadedForUserId: number | null = null;
   private lastReconnectCount = 0;
+  private readonly pendingDeepLink = signal<number | 'active' | null>(null);
 
   constructor() {
+    if (this.route) {
+      this.queryParamSubscription = this.route.queryParamMap.subscribe((params) => {
+        const openChat = params.get('openChat');
+        if (openChat === '1' || openChat === 'true') {
+          const rawId = params.get('conversationId');
+          const convId = rawId ? Number(rawId) : NaN;
+          this.pendingDeepLink.set(Number.isInteger(convId) && convId > 0 ? convId : 'active');
+        }
+      });
+    }
+
     effect(() => {
       const customer = this.isCustomer();
       const uid = this.currentUserId();
@@ -142,6 +168,7 @@ export class CustomerChatWidget implements OnDestroy {
         this.isOpen.set(false);
         this.conversation.set(null);
         this.messages.set([]);
+        this.replyingTo.set(null);
         this.unreadCount.set(0);
         this.typingActorName.set(null);
         this.bookingPickerOpen.set(false);
@@ -161,10 +188,28 @@ export class CustomerChatWidget implements OnDestroy {
     });
 
     effect(() => {
+      const target = this.pendingDeepLink();
+      if (target !== null && this.isCustomer()) {
+        this.pendingDeepLink.set(null);
+        this.openFromDeepLink(target);
+      }
+    });
+
+    effect(() => {
       const count = this.chatSocket.reconnectedCount();
       if (count > 0 && count !== this.lastReconnectCount) {
         this.lastReconnectCount = count;
         this.syncAfterReconnect();
+      }
+    });
+
+    effect(() => {
+      const open = this.isOpen();
+      const history = this.historyOpen();
+      const msgCount = this.messages().length;
+      const typing = this.typingActorName();
+      if (open && !history && (msgCount > 0 || typing)) {
+        this.scrollToBottom();
       }
     });
   }
@@ -197,11 +242,48 @@ export class CustomerChatWidget implements OnDestroy {
     this.stopLocalTyping();
   }
 
+  protected toggleHistory(): void {
+    const showHistory = !this.historyOpen();
+    this.historyOpen.set(showHistory);
+    if (showHistory) {
+      this.loadConversationHistory(1);
+    }
+  }
+
+  protected loadMoreHistory(): void {
+    if (this.historyPage() < this.historyTotalPages() && !this.historyLoadingMore()) {
+      this.loadConversationHistory(this.historyPage() + 1, true);
+    }
+  }
+
+  protected retryHistory(): void {
+    this.loadConversationHistory(1);
+  }
+
+  protected selectConversation(conversation: ChatConversation): void {
+    this.historyOpen.set(false);
+    this.bookingPickerOpen.set(false);
+    this.typingActorName.set(null);
+    this.replyingTo.set(null);
+    this.conversation.set(conversation);
+    this.messages.set([]);
+    this.unreadCount.set(Math.max(0, conversation.unread_customer_count ?? 0));
+    this.subscribeToConversation(conversation.id);
+    this.loadMessages(conversation.id);
+  }
+
   protected startNewConversation(): void {
+    this.historyOpen.set(false);
+    this.replyingTo.set(null);
     this.conversation.set(null);
     this.messages.set([]);
     this.unreadCount.set(0);
     this.ensureActiveConversation();
+  }
+
+  protected onDraftInput(event: Event): void {
+    const target = event.target as HTMLTextAreaElement | null;
+    this.onDraftChange(target?.value ?? '');
   }
 
   protected onDraftChange(value: string): void {
@@ -237,13 +319,55 @@ export class CustomerChatWidget implements OnDestroy {
     }
 
     this.stopLocalTyping();
-    this.draftText.set('');
-    this.dispatchMessage(conv.id, {
-      conversation_id: conv.id,
-      message_type: 'TEXT',
-      content: text,
-      client_temp_id: this.buildTempId(),
-    }, () => this.draftText.set(text));
+    const reply = this.replyingTo();
+    this.replyingTo.set(null);
+    this.setDraftValue('');
+    this.dispatchMessage(
+      conv.id,
+      {
+        conversation_id: conv.id,
+        message_type: 'TEXT',
+        content: text,
+        client_temp_id: this.buildTempId(),
+        ...(reply ? { reply_to_message_id: reply.id } : {}),
+      },
+      () => {
+        this.setDraftValue(text);
+        this.replyingTo.set(reply);
+      },
+    );
+  }
+
+  private setDraftValue(value: string): void {
+    this.draftText.set(value);
+    const inputEl = this.composerInput()?.nativeElement;
+    if (inputEl && inputEl.value !== value) {
+      inputEl.value = value;
+    }
+  }
+
+  protected replyToMessage(message: ChatMessage): void {
+    if (this.conversation()?.status !== 'CLOSED' && message.message_type !== 'SYSTEM_NOTICE') {
+      this.replyingTo.set(message);
+    }
+  }
+
+  protected cancelReply(): void {
+    this.replyingTo.set(null);
+  }
+
+  protected replyPreviewText(message: {
+    message_type: ChatMessage['message_type'] | null;
+    content: string | null;
+  }): string {
+    if (message.message_type === 'IMAGE') {
+      return 'Ảnh đính kèm';
+    }
+    return message.content || 'Đơn đặt vé';
+  }
+
+  protected replySenderName(message: Pick<ChatMessage, 'sender_name'>): string {
+    return message.sender_name || 'Hệ thống';
   }
 
   protected onImageSelected(event: Event): void {
@@ -278,13 +402,16 @@ export class CustomerChatWidget implements OnDestroy {
           });
           return;
         }
+        const reply = this.replyingTo();
+        this.replyingTo.set(null);
         this.dispatchMessage(conv.id, {
           conversation_id: conv.id,
           message_type: 'IMAGE',
           content: '',
           attachment_url: url,
           client_temp_id: this.buildTempId(),
-        });
+          ...(reply ? { reply_to_message_id: reply.id } : {}),
+        }, () => this.replyingTo.set(reply));
       },
       error: (err) => {
         this.uploading.set(false);
@@ -319,13 +446,16 @@ export class CustomerChatWidget implements OnDestroy {
       return;
     }
     this.bookingPickerOpen.set(false);
+    const reply = this.replyingTo();
+    this.replyingTo.set(null);
     this.dispatchMessage(conv.id, {
       conversation_id: conv.id,
       message_type: 'BOOKING_CARD',
       content: `Đơn đặt vé ${booking.booking_code}`,
       booking_id: booking.id,
       client_temp_id: this.buildTempId(),
-    });
+      ...(reply ? { reply_to_message_id: reply.id } : {}),
+    }, () => this.replyingTo.set(reply));
   }
 
   protected openImagePreview(url: string): void {
@@ -337,6 +467,9 @@ export class CustomerChatWidget implements OnDestroy {
   }
 
   protected onKeydown(event: KeyboardEvent): void {
+    if (event.isComposing || event.keyCode === 229) {
+      return;
+    }
     if (event.key === 'Enter' && !event.shiftKey) {
       event.preventDefault();
       this.sendTextMessage();
@@ -376,18 +509,112 @@ export class CustomerChatWidget implements OnDestroy {
   }
 
   protected formatTime(iso: string | null): string {
-    if (!iso) {
-      return '';
+    return formatVnTime(iso);
+  }
+
+  protected formatConversationStatus(status: ChatConversation['status']): string {
+    switch (status) {
+      case 'WAITING':
+        return 'Đang chờ';
+      case 'OPEN':
+        return 'Đang hỗ trợ';
+      case 'CLOSED':
+        return 'Đã kết thúc';
     }
-    const date = new Date(iso);
+  }
+
+  protected formatHistoryDate(iso: string | null): string {
+    const date = parseServerInstant(iso);
     if (Number.isNaN(date.getTime())) {
       return '';
     }
-    return date.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+    return date.toLocaleDateString('vi-VN', {
+      timeZone: VN_TIME_ZONE,
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+    });
   }
 
   ngOnDestroy(): void {
+    this.queryParamSubscription?.unsubscribe();
+    this.queryParamSubscription = null;
+    if (this.scrollRafId !== null && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(this.scrollRafId);
+      this.scrollRafId = null;
+    }
     this.cleanupRealtime();
+  }
+
+  private openFromDeepLink(target: number | 'active'): void {
+    this.isOpen.set(true);
+    this.historyOpen.set(false);
+    this.bookingPickerOpen.set(false);
+    this.chatSocket.connect();
+
+    if (typeof target === 'number') {
+      const current = this.conversation();
+      if (current?.id === target) {
+        if (this.messages().length === 0) {
+          this.loadMessages(target);
+        } else {
+          this.markConversationRead(target);
+          this.scrollToBottom();
+        }
+      } else {
+        this.chatApi.getConversationDetail(target).subscribe({
+          next: (detail) => this.selectConversation(detail),
+          error: () => this.ensureActiveConversation(),
+        });
+      }
+    } else if (!this.conversation()) {
+      this.ensureActiveConversation();
+    } else if (this.messages().length === 0) {
+      this.loadMessages(this.conversation()!.id);
+    } else {
+      this.markConversationRead(this.conversation()!.id);
+      this.scrollToBottom();
+    }
+
+    if (this.router && this.route) {
+      void this.router.navigate([], {
+        relativeTo: this.route,
+        queryParams: { openChat: null, conversationId: null },
+        queryParamsHandling: 'merge',
+        replaceUrl: true,
+      });
+    }
+  }
+
+  private loadConversationHistory(page: number, append = false): void {
+    this.historyError.set(false);
+    if (append) {
+      this.historyLoadingMore.set(true);
+    } else {
+      this.historyLoading.set(true);
+    }
+
+    this.chatApi.listMyConversations(page, 20).subscribe({
+      next: (result) => {
+        this.historyConversations.update((current) => {
+          const items = append ? current : [];
+          const byId = new Map(items.map((item) => [item.id, item]));
+          for (const item of result.items ?? []) {
+            byId.set(item.id, item);
+          }
+          return [...byId.values()];
+        });
+        this.historyPage.set(result.pagination.page);
+        this.historyTotalPages.set(result.pagination.total_pages);
+        this.historyLoading.set(false);
+        this.historyLoadingMore.set(false);
+      },
+      error: () => {
+        this.historyError.set(true);
+        this.historyLoading.set(false);
+        this.historyLoadingMore.set(false);
+      },
+    });
   }
 
   private preloadActiveConversation(): void {
@@ -425,6 +652,7 @@ export class CustomerChatWidget implements OnDestroy {
   }
 
   private loadMessages(conversationId: number): void {
+    this.loading.set(true);
     this.chatApi.listMessages(conversationId, { page: 1, size: 50 }).subscribe({
       next: (page) => {
         const sorted = [...(page.items ?? [])].sort((a, b) => a.id - b.id);
@@ -516,6 +744,7 @@ export class CustomerChatWidget implements OnDestroy {
       attachment_url?: string;
       booking_id?: number;
       client_temp_id?: string;
+      reply_to_message_id?: number;
     },
     onErrorRollback?: () => void,
   ): void {
@@ -576,13 +805,22 @@ export class CustomerChatWidget implements OnDestroy {
     return `tmp-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   }
 
-  private scrollToBottom(): void {
-    queueMicrotask(() => {
+  protected scrollToBottom(): void {
+    if (this.scrollRafId !== null && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(this.scrollRafId);
+    }
+    const applyScroll = () => {
+      this.scrollRafId = null;
       const el = this.messagesContainer()?.nativeElement;
       if (el) {
         el.scrollTop = el.scrollHeight;
       }
-    });
+    };
+    if (typeof requestAnimationFrame === 'function') {
+      this.scrollRafId = requestAnimationFrame(applyScroll);
+    } else {
+      queueMicrotask(applyScroll);
+    }
   }
 
   private loadPresence(): void {

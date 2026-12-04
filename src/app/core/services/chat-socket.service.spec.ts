@@ -101,13 +101,18 @@ describe('ChatSocketService — STOMP WebSocket client & signals', () => {
     service.disconnect();
   });
 
-  it('resolveBrokerUrl: chuyển đổi http/https apiBaseUrl sang ws/wss /ws chuẩn xác', () => {
+  it('resolveBrokerUrl: chuyển đổi http/https/relative apiBaseUrl sang ws/wss /ws chuẩn xác', () => {
     expect(ChatSocketService.resolveBrokerUrl('http://localhost:8080/api')).toBe(
       'ws://localhost:8080/ws',
     );
     expect(ChatSocketService.resolveBrokerUrl('https://api.vinafly.vn/api/')).toBe(
       'wss://api.vinafly.vn/ws',
     );
+    expect(ChatSocketService.resolveBrokerUrl('wss://chat.vinafly.vn/ws')).toBe(
+      'wss://chat.vinafly.vn/ws',
+    );
+    const expectedSameOrigin = `${window.location.protocol === 'https:' ? 'wss:' : 'ws:'}//${window.location.host}/ws`;
+    expect(ChatSocketService.resolveBrokerUrl('/api')).toBe(expectedSameOrigin);
   });
 
   it('connect: không mở kết nối khi chưa có access token', () => {

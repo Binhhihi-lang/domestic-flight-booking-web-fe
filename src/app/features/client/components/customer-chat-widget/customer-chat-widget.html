@@ -12,14 +12,26 @@
               <p class="chat-panel__subtitle">{{ headerSubtitle() }}</p>
             </div>
           </div>
-          <button
-            type="button"
-            class="chat-panel__close"
-            aria-label="Đóng khung chat"
-            (click)="closeWidget()"
-          >
-            <mat-icon>close</mat-icon>
-          </button>
+          <div class="chat-panel__actions">
+            <button
+              type="button"
+              class="chat-panel__history"
+              [attr.aria-label]="historyOpen() ? 'Đóng lịch sử hội thoại' : 'Xem lịch sử hội thoại'"
+              [attr.aria-expanded]="historyOpen()"
+              (click)="toggleHistory()"
+            >
+              <mat-icon>history</mat-icon>
+              <span>Lịch sử</span>
+            </button>
+            <button
+              type="button"
+              class="chat-panel__close"
+              aria-label="Đóng khung chat"
+              (click)="closeWidget()"
+            >
+              <mat-icon>close</mat-icon>
+            </button>
+          </div>
         </header>
 
         <div class="chat-presence-bar" [class.chat-presence-bar--online]="supportOnline()">
@@ -28,7 +40,85 @@
         </div>
 
         <div #messagesContainer class="chat-panel__body">
-          @if (loading()) {
+          @if (historyOpen()) {
+            <section class="chat-history" aria-label="Lịch sử hội thoại">
+              <div class="chat-history__heading">
+                <h4>Các cuộc trò chuyện</h4>
+                <button
+                  type="button"
+                  class="chat-history__new"
+                  (click)="startNewConversation()"
+                >
+                  <mat-icon>add</mat-icon>
+                  Cuộc trò chuyện mới
+                </button>
+              </div>
+
+              @if (historyLoading()) {
+                <div class="chat-panel__state" role="status">
+                  <mat-icon class="chat-spin">sync</mat-icon>
+                  <span>Đang tải lịch sử...</span>
+                </div>
+              } @else if (historyError()) {
+                <div class="chat-history__state" role="alert">
+                  <p>Không thể tải lịch sử hội thoại.</p>
+                  <button type="button" class="chat-history__retry" (click)="retryHistory()">
+                    Thử lại
+                  </button>
+                </div>
+              } @else if (historyConversations().length === 0) {
+                <div class="chat-history__state" role="status">
+                  <p>Bạn chưa có cuộc trò chuyện nào.</p>
+                  <span>Mở cuộc trò chuyện mới để liên hệ nhân viên hỗ trợ.</span>
+                </div>
+              } @else {
+                <div class="chat-history__list">
+                  @for (item of historyConversations(); track item.id) {
+                    <button
+                      type="button"
+                      class="chat-history__item"
+                      [class.chat-history__item--selected]="conversation()?.id === item.id"
+                      [attr.aria-current]="conversation()?.id === item.id ? 'true' : null"
+                      (click)="selectConversation(item)"
+                    >
+                      <span class="chat-history__item-top">
+                        <strong>Hỗ trợ VinaFly</strong>
+                        <span class="chat-history__date">
+                          {{ formatHistoryDate(item.last_message_at ?? item.created_at) }}
+                        </span>
+                      </span>
+                      <span class="chat-history__preview">
+                        {{ item.last_message_preview || 'Chưa có tin nhắn' }}
+                      </span>
+                      <span class="chat-history__item-bottom">
+                        <span
+                          class="chat-history__status"
+                          [class.chat-history__status--closed]="item.status === 'CLOSED'"
+                        >
+                          {{ formatConversationStatus(item.status) }}
+                        </span>
+                        @if (item.unread_customer_count > 0) {
+                          <span class="chat-history__unread">
+                            {{ item.unread_customer_count }} tin chưa đọc
+                          </span>
+                        }
+                      </span>
+                    </button>
+                  }
+                </div>
+                @if (historyPage() < historyTotalPages()) {
+                  <button
+                    type="button"
+                    class="chat-history__more"
+                    [disabled]="historyLoadingMore()"
+                    (click)="loadMoreHistory()"
+                  >
+                    {{ historyLoadingMore() ? 'Đang tải...' : 'Xem thêm' }}
+                  </button>
+                }
+              }
+            </section>
+          } @else if (loading()) {
             <div class="chat-panel__state">
               <mat-icon class="chat-spin">sync</mat-icon>
               <span>Đang tải hội thoại...</span>
@@ -54,6 +144,12 @@
                     class="chat-msg__bubble"
                     [class.chat-msg__bubble--media]="msg.message_type === 'IMAGE'"
                   >
+                    @if (msg.reply_to; as reply) {
+                      <div class="chat-msg__reply">
+                        <strong>{{ reply.sender_name || 'Hệ thống' }}</strong>
+                        <span>{{ replyPreviewText(reply) }}</span>
+                      </div>
+                    }
                     @if (msg.message_type === 'IMAGE' && msg.attachment_url) {
                       <button
                         type="button"
@@ -66,6 +162,7 @@
                           [src]="msg.attachment_url"
                           alt="Ảnh đính kèm"
                           loading="lazy"
+                          (load)="scrollToBottom()"
                         />
                       </button>
                     } @else if (msg.message_type === 'BOOKING_CARD' && msg.booking) {
@@ -91,6 +188,17 @@
                     @if (isOwnMessage(msg) && msg.id === lastOwnMessageId() && msg.is_read) {
                       <span class="chat-msg__seen">· Đã xem</span>
                     }
+                    @if (conversation()?.status !== 'CLOSED') {
+                      <button
+                        type="button"
+                        class="chat-msg__reply-action"
+                        [attr.aria-label]="'Trả lời tin nhắn của ' + replySenderName(msg)"
+                        (click)="replyToMessage(msg)"
+                      >
+                        <mat-icon>reply</mat-icon>
+                        <span>Trả lời</span>
+                      </button>
+                    }
                   </div>
                 </div>
               }
@@ -104,7 +212,7 @@
           }
         </div>
 
-        @if (bookingPickerOpen()) {
+        @if (!historyOpen() && bookingPickerOpen()) {
           <div class="booking-picker" role="dialog" aria-label="Chọn đơn đặt vé để gửi">
             <div class="booking-picker__head">
               <span>Chọn đơn đặt vé của bạn</span>
@@ -143,6 +251,7 @@
           </div>
         }
 
+        @if (!historyOpen()) {
         <footer class="chat-panel__footer">
           @if (conversation()?.status === 'CLOSED') {
             <div class="chat-closed-bar">
@@ -152,6 +261,17 @@
               </button>
             </div>
           } @else {
+            @if (replyingTo(); as reply) {
+              <div class="chat-replying">
+                <div>
+                  <strong>Đang trả lời {{ replySenderName(reply) }}</strong>
+                  <span>{{ replyPreviewText(reply) }}</span>
+                </div>
+                <button type="button" aria-label="Hủy trả lời" (click)="cancelReply()">
+                  <mat-icon>close</mat-icon>
+                </button>
+              </div>
+            }
             <div class="chat-input-row">
               <label
                 class="chat-tool-btn"
@@ -177,11 +297,12 @@
                 <mat-icon>confirmation_number</mat-icon>
               </button>
               <textarea
+                #composerInput
                 class="chat-input"
                 rows="1"
                 placeholder="Nhập tin nhắn hỗ trợ..."
-                [ngModel]="draftText()"
-                (ngModelChange)="onDraftChange($event)"
+                [value]="draftText()"
+                (input)="onDraftInput($event)"
                 (keydown)="onKeydown($event)"
               ></textarea>
               <button
@@ -196,6 +317,7 @@
             </div>
           }
         </footer>
+        }
       </section>
     }
 
