@@ -14,6 +14,7 @@ import {
   UpdateProfileRequest,
   User,
 } from '@core/models/auth.model';
+import { ChatSocketService } from '@core/services/chat-socket.service';
 import { TokenService } from '@core/services/token.service';
 
 /**
@@ -24,6 +25,7 @@ import { TokenService } from '@core/services/token.service';
 export class AuthService {
   private readonly http = inject(HttpClient);
   private readonly tokenService = inject(TokenService);
+  private readonly chatSocket = inject(ChatSocketService);
   private readonly baseUrl = `${environment.apiBaseUrl}`;
 
   private readonly currentUserSignal = signal<AuthenticatedUser | null>(
@@ -89,6 +91,7 @@ export class AuthService {
 
   /** Xóa phiên cục bộ (dùng khi logout hoặc khi token hết hạn — mục 1.5). */
   clearSession(): void {
+    this.chatSocket.disconnect();
     this.tokenService.clear();
     this.currentUserSignal.set(null);
   }

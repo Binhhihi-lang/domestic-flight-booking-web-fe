@@ -1,0 +1,507 @@
+<div class="inbox-shell" [attr.data-mobile-view]="mobileView()">
+  <!-- Cột trái: Danh sách hội thoại -->
+  <aside class="inbox-list-col" aria-label="Danh sách hội thoại hỗ trợ">
+    <div class="inbox-list-header">
+      <div class="inbox-list-title-row">
+        <h2 class="inbox-title">Hộp thư hỗ trợ</h2>
+        <span
+          class="inbox-ws-dot"
+          [class.inbox-ws-dot--on]="chatSocket.connected()"
+          [title]="chatSocket.connected() ? 'Kết nối realtime ổn định' : 'Đang kết nối realtime...'"
+        ></span>
+      </div>
+
+      <div class="inbox-search">
+        <mat-icon>search</mat-icon>
+        <input
+          type="search"
+          placeholder="Tìm theo tên, email, mã vé..."
+          [ngModel]="keyword()"
+          (ngModelChange)="onKeywordChange($event)"
+        />
+      </div>
+
+      <div class="inbox-tabs" role="tablist">
+        @for (tab of tabs; track tab.key) {
+          <button
+            type="button"
+            role="tab"
+            class="inbox-tab"
+            [class.inbox-tab--active]="activeTab() === tab.key"
+            [attr.aria-selected]="activeTab() === tab.key"
+            (click)="selectTab(tab.key)"
+          >
+            {{ tab.label }}
+          </button>
+        }
+      </div>
+    </div>
+
+    <div class="inbox-list-body">
+      @if (loadingList()) {
+        <div class="inbox-empty">
+          <mat-icon class="inbox-spin">sync</mat-icon>
+          <span>Đang tải hội thoại...</span>
+        </div>
+      } @else if (conversations().length === 0) {
+        <div class="inbox-empty">
+          <mat-icon>inbox</mat-icon>
+          <span>Không có hội thoại nào trong mục này.</span>
+        </div>
+      } @else {
+        @for (conv of conversations(); track conv.id) {
+          <button
+            type="button"
+            class="conv-item"
+            [class.conv-item--active]="selectedConversation()?.id === conv.id"
+            (click)="selectConversation(conv)"
+          >
+            <div class="conv-item__top">
+              <span class="conv-item__name">{{ conv.customer_name }}</span>
+              <span class="conv-item__time">{{ formatTime(conv.last_message_at ?? conv.updated_at) }}</span>
+            </div>
+            <div class="conv-item__mid">
+              <p class="conv-item__preview">
+                {{ conv.last_message_preview || 'Chưa có tin nhắn' }}
+              </p>
+              @if (conv.unread_staff_count > 0) {
+                <span class="unread-badge">
+                  {{ conv.unread_staff_count > 99 ? '99+' : conv.unread_staff_count }}
+                </span>
+              }
+            </div>
+            <div class="conv-item__bottom">
+              <span class="status-pill" [attr.data-status]="conv.status">
+                {{ statusLabel(conv.status) }}
+              </span>
+              @if (conv.assigned_staff_name) {
+                <span class="conv-item__staff">{{ conv.assigned_staff_name }}</span>
+              }
+            </div>
+          </button>
+        }
+      }
+    </div>
+  </aside>
+
+  <!-- Cột giữa: Khung chat realtime -->
+  <section class="inbox-chat-col" aria-label="Khung trò chuyện">
+    @if (selectedConversation(); as conv) {
+      <header class="chat-head">
+        <div class="chat-head__lead">
+          <button
+            type="button"
+            class="mobile-nav-btn"
+            aria-label="Quay lại danh sách hội thoại"
+            (click)="showMobileList()"
+          >
+            <mat-icon>arrow_back</mat-icon>
+          </button>
+          <div class="chat-head__info">
+            <h3 class="chat-head__name">{{ conv.customer_name }}</h3>
+            <div class="chat-head__sub">
+              <span class="status-pill" [attr.data-status]="conv.status">
+                {{ statusLabel(conv.status) }}
+              </span>
+              @if (conv.assigned_staff_name) {
+                <span>Phụ trách: <strong>{{ conv.assigned_staff_name }}</strong></span>
+              }
+            </div>
+          </div>
+          <button
+            type="button"
+            class="mobile-nav-btn mobile-nav-btn--info"
+            aria-label="Xem thông tin khách hàng"
+            (click)="toggleMobileInfo()"
+          >
+            <mat-icon>info</mat-icon>
+          </button>
+        </div>
+
+        <div class="chat-head__actions">
+          @if (canAssign()) {
+            <button
+              type="button"
+              class="btn-action btn-action--primary"
+              [disabled]="actionBusy()"
+              (click)="assignSelected()"
+            >
+              <mat-icon>how_to_reg</mat-icon>
+              <span>Tiếp nhận</span>
+            </button>
+          }
+          @if (canReassign()) {
+            <button
+              type="button"
+              class="btn-action"
+              [disabled]="actionBusy()"
+              (click)="openReassignModal()"
+            >
+              <mat-icon>swap_horiz</mat-icon>
+              <span>Chuyển giao</span>
+            </button>
+          }
+          @if (canRelease()) {
+            <button
+              type="button"
+              class="btn-action"
+              [disabled]="actionBusy()"
+              (click)="releaseSelected()"
+            >
+              <mat-icon>undo</mat-icon>
+              <span>Trả về hàng chờ</span>
+            </button>
+          }
+          @if (canClose()) {
+            <button
+              type="button"
+              class="btn-action btn-action--danger"
+              [disabled]="actionBusy()"
+              (click)="closeSelected()"
+            >
+              <mat-icon>check_circle</mat-icon>
+              <span>Đóng hội thoại</span>
+            </button>
+          }
+        </div>
+      </header>
+
+      <div #messagesContainer class="chat-feed">
+        @if (loadingMessages()) {
+          <div class="inbox-empty">
+            <mat-icon class="inbox-spin">sync</mat-icon>
+            <span>Đang tải tin nhắn...</span>
+          </div>
+        } @else if (messages().length === 0) {
+          <div class="inbox-empty">
+            <mat-icon>chat_bubble_outline</mat-icon>
+            <span>Chưa có tin nhắn nào trong hội thoại này.</span>
+          </div>
+        } @else {
+          @for (msg of messages(); track msg.id) {
+            @if (msg.message_type === 'SYSTEM_NOTICE') {
+              <div class="msg-notice">
+                <span>{{ msg.content }}</span>
+              </div>
+            } @else {
+              <div class="msg-row" [class.msg-row--staff]="isStaffMessage(msg)">
+                @if (msg.sender_name) {
+                  <span class="msg-row__sender">{{ msg.sender_name }}</span>
+                }
+                <div
+                  class="msg-row__bubble"
+                  [class.msg-row__bubble--media]="msg.message_type === 'IMAGE'"
+                >
+                  @if (msg.reply_to; as reply) {
+                    <div class="msg-row__reply">
+                      <strong>{{ reply.sender_name || 'Hệ thống' }}</strong>
+                      <span>{{ replyPreviewText(reply) }}</span>
+                    </div>
+                  }
+                  @if (msg.message_type === 'IMAGE' && msg.attachment_url) {
+                    <button
+                      type="button"
+                      class="msg-img-btn"
+                      aria-label="Xem ảnh kích thước lớn"
+                      (click)="openImagePreview(msg.attachment_url)"
+                    >
+                      <img
+                        class="msg-img"
+                        [src]="msg.attachment_url"
+                        alt="Ảnh đính kèm"
+                        loading="lazy"
+                        (load)="scrollToBottom()"
+                      />
+                    </button>
+                  } @else if (msg.message_type === 'BOOKING_CARD' && msg.booking) {
+                    <div class="msg-booking-card">
+                      <div class="msg-booking-card__head">
+                        <mat-icon>confirmation_number</mat-icon>
+                        <strong>{{ msg.booking.booking_code }}</strong>
+                        <span class="msg-booking-card__status">
+                          {{ bookingStatusLabel(msg.booking.status) }}
+                        </span>
+                      </div>
+                      <p class="msg-booking-card__meta">
+                        {{ msg.booking.trip_type === 'ROUND_TRIP' ? 'Khứ hồi' : 'Một chiều' }}
+                        @if (msg.booking.total_amount !== null) {
+                          · {{ formatMoney(msg.booking.total_amount) }}
+                        }
+                      </p>
+                      <a
+                        class="msg-booking-card__link"
+                        [routerLink]="['/admin/bookings', msg.booking.id]"
+                      >
+                        Xem chi tiết đơn
+                      </a>
+                    </div>
+                  }
+                  @if (msg.content && msg.message_type !== 'BOOKING_CARD') {
+                    <p class="msg-row__text">{{ msg.content }}</p>
+                  }
+                </div>
+                <div class="msg-row__foot">
+                  <span class="msg-row__time">{{ formatTime(msg.created_at) }}</span>
+                  @if (isStaffMessage(msg) && msg.id === lastStaffMessageId() && msg.is_read) {
+                    <span class="msg-row__seen">· Đã xem</span>
+                  }
+                  @if (canReply()) {
+                    <button
+                      type="button"
+                      class="msg-row__reply-action"
+                      [attr.aria-label]="'Trả lời tin nhắn của ' + replySenderName(msg)"
+                      (click)="replyToMessage(msg)"
+                    >
+                      <mat-icon>reply</mat-icon>
+                      <span>Trả lời</span>
+                    </button>
+                  }
+                </div>
+              </div>
+            }
+          }
+        }
+
+        @if (typingActorName(); as actor) {
+          <div class="chat-typing" aria-live="polite">
+            <span>{{ actor }} đang nhập...</span>
+          </div>
+        }
+      </div>
+
+      <footer class="chat-composer">
+        @if (!canReply()) {
+          <div class="composer-locked">
+            <mat-icon>info</mat-icon>
+            <span>{{ replyBlockedReason() }}</span>
+          </div>
+        } @else {
+          @if (replyingTo(); as reply) {
+            <div class="composer-replying">
+              <div>
+                <strong>Đang trả lời {{ replySenderName(reply) }}</strong>
+                <span>{{ replyPreviewText(reply) }}</span>
+              </div>
+              <button type="button" aria-label="Hủy trả lời" (click)="cancelReply()">
+                <mat-icon>close</mat-icon>
+              </button>
+            </div>
+          }
+          <div class="composer-row">
+            <label
+              class="composer-tool-btn"
+              [class.composer-tool-btn--disabled]="uploading()"
+              title="Gửi ảnh đính kèm (tối đa 5MB)"
+            >
+              <input
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                hidden
+                [disabled]="uploading()"
+                (change)="onImageSelected($event)"
+              />
+              <mat-icon>{{ uploading() ? 'hourglass_top' : 'image' }}</mat-icon>
+            </label>
+            <textarea
+              #composerInput
+              class="composer-input"
+              rows="2"
+              placeholder="Nhập phản hồi cho khách hàng (Enter để gửi, Shift+Enter xuống dòng)..."
+              [value]="draftText()"
+              (input)="onDraftInput($event)"
+              (keydown)="onKeydown($event)"
+            ></textarea>
+            <button
+              type="button"
+              class="btn-send"
+              [disabled]="!draftText().trim() || sending() || uploading()"
+              (click)="sendTextMessage()"
+            >
+              <mat-icon>send</mat-icon>
+              <span>Gửi</span>
+            </button>
+          </div>
+        }
+      </footer>
+    } @else {
+      <div class="inbox-empty inbox-empty--full">
+        <mat-icon>forum</mat-icon>
+        <p>Chọn một hội thoại bên trái để bắt đầu hỗ trợ khách hàng.</p>
+      </div>
+    }
+  </section>
+
+  <!-- Cột phải: Thông tin khách hàng & đơn đặt vé liên quan -->
+  <aside class="inbox-info-col" aria-label="Thông tin khách hàng và đơn đặt vé">
+    <div class="info-mobile-bar">
+      <button
+        type="button"
+        class="mobile-nav-btn"
+        aria-label="Quay lại khung chat"
+        (click)="toggleMobileInfo()"
+      >
+        <mat-icon>arrow_back</mat-icon>
+      </button>
+      <span>Thông tin hỗ trợ</span>
+    </div>
+    @if (selectedConversation(); as conv) {
+      <div class="info-section">
+        <h3 class="info-section__title">Thông tin khách hàng</h3>
+        <div class="customer-profile">
+          @if (conv.customer_avatar_url) {
+            <img
+              class="customer-avatar-img"
+              [src]="conv.customer_avatar_url"
+              [alt]="conv.customer_name"
+              loading="lazy"
+            />
+          } @else {
+            <span class="customer-avatar">{{ initials(conv.customer_name) }}</span>
+          }
+          <div class="customer-profile__meta">
+            <strong>{{ conv.customer_name }}</strong>
+            <span>ID #{{ conv.customer_id }}</span>
+          </div>
+        </div>
+
+        <dl class="info-kv">
+          <div class="info-kv__row">
+            <dt><mat-icon>mail</mat-icon> Email</dt>
+            <dd>{{ conv.customer_email || 'Chưa cập nhật' }}</dd>
+          </div>
+          <div class="info-kv__row">
+            <dt><mat-icon>call</mat-icon> Điện thoại</dt>
+            <dd>{{ conv.customer_phone || 'Chưa cập nhật' }}</dd>
+          </div>
+        </dl>
+      </div>
+
+      <div class="info-section">
+        <h3 class="info-section__title">Đơn đặt vé liên quan</h3>
+        @if (activeBooking(); as bk) {
+          <div class="booking-summary-card">
+            <div class="booking-summary-card__top">
+              <strong class="booking-code">{{ bk.booking_code }}</strong>
+              <span class="booking-pill">{{ bookingStatusLabel(bk.status) }}</span>
+            </div>
+            <dl class="info-kv">
+              @if (bk.order_code) {
+                <div class="info-kv__row">
+                  <dt>Mã đơn hàng</dt>
+                  <dd>{{ bk.order_code }}</dd>
+                </div>
+              }
+              <div class="info-kv__row">
+                <dt>Loại hành trình</dt>
+                <dd>{{ bk.trip_type === 'ROUND_TRIP' ? 'Khứ hồi' : 'Một chiều' }}</dd>
+              </div>
+              @if (bk.total_amount !== null) {
+                <div class="info-kv__row">
+                  <dt>Tổng tiền</dt>
+                  <dd class="booking-money">{{ formatMoney(bk.total_amount) }}</dd>
+                </div>
+              }
+            </dl>
+            <a class="booking-detail-link" [routerLink]="['/admin/bookings', bk.id]">
+              <mat-icon>open_in_new</mat-icon>
+              <span>Mở chi tiết đặt chỗ</span>
+            </a>
+          </div>
+        } @else {
+          <p class="info-empty">Chưa có đơn đặt vé nào được đính kèm trong hội thoại này.</p>
+        }
+      </div>
+    } @else {
+      <div class="inbox-empty">
+        <mat-icon>person_search</mat-icon>
+        <span>Thông tin khách hàng và đơn đặt vé sẽ hiển thị tại đây.</span>
+      </div>
+    }
+  </aside>
+</div>
+
+<!-- Modal Chuyển giao hội thoại (chỉ ADMIN) -->
+@if (reassignModalOpen()) {
+  <div
+    class="chat-modal-backdrop"
+    role="dialog"
+    aria-label="Chuyển giao hội thoại"
+    (click)="closeReassignModal()"
+  >
+    <div class="chat-modal" (click)="$event.stopPropagation()">
+      <header class="chat-modal__head">
+        <h3>Chuyển giao hội thoại</h3>
+        <button
+          type="button"
+          class="chat-modal__close"
+          aria-label="Đóng"
+          (click)="closeReassignModal()"
+        >
+          <mat-icon>close</mat-icon>
+        </button>
+      </header>
+      <div class="chat-modal__body">
+        @if (loadingAgents()) {
+          <div class="inbox-empty">
+            <mat-icon class="inbox-spin">sync</mat-icon>
+            <span>Đang tải danh sách nhân viên...</span>
+          </div>
+        } @else if (agents().length === 0) {
+          <div class="inbox-empty">
+            <span>Không có nhân viên hỗ trợ khả dụng.</span>
+          </div>
+        } @else {
+          <div class="agent-list">
+            @for (agent of agents(); track agent.id) {
+              <button
+                type="button"
+                class="agent-item"
+                [disabled]="actionBusy() || selectedConversation()?.assigned_staff_id === agent.id"
+                (click)="reassignToAgent(agent)"
+              >
+                <span class="agent-avatar">
+                  {{ initials(agent.full_name) }}
+                  <span
+                    class="agent-dot"
+                    [class.agent-dot--online]="isAgentOnline(agent)"
+                    [title]="isAgentOnline(agent) ? 'Đang trực tuyến' : 'Ngoại tuyến'"
+                  ></span>
+                </span>
+                <div class="agent-meta">
+                  <strong>{{ agent.full_name }}</strong>
+                  <span>{{ agent.role }} · {{ agent.email }}</span>
+                </div>
+                <span class="agent-load">{{ agent.active_conversation_count }} ca</span>
+              </button>
+            }
+          </div>
+        }
+      </div>
+    </div>
+  </div>
+}
+
+<!-- Lightbox xem ảnh phóng to -->
+@if (previewImageUrl(); as imgUrl) {
+  <div
+    class="chat-lightbox"
+    role="dialog"
+    aria-label="Xem ảnh đính kèm"
+    (click)="closeImagePreview()"
+  >
+    <button
+      type="button"
+      class="chat-lightbox__close"
+      aria-label="Đóng xem ảnh"
+      (click)="closeImagePreview()"
+    >
+      <mat-icon>close</mat-icon>
+    </button>
+    <img
+      class="chat-lightbox__img"
+      [src]="imgUrl"
+      alt="Ảnh đính kèm phóng to"
+      (click)="$event.stopPropagation()"
+    />
+  </div>
+}

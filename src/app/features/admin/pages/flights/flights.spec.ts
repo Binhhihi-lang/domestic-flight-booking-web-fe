@@ -36,21 +36,22 @@ describe('AdminFlights & Staff FlightDetail (Cụm DA2.1 / 3A)', () => {
     expect(text).toContain('Đang mở bán');
     expect(text).toContain('Ghế trống');
     expect(text).toContain('Thêm chuyến bay');
+    expect(el.querySelector('#flt-seat-filter')).toBeTruthy();
+    expect(el.querySelector('#flt-sort')).toBeTruthy();
     expect(el.querySelector('app-server-pager')).toBeTruthy();
   });
 
-  it('AdminFlightForm mặc định chuyến tạo mới là Nháp (DRAFT) + Đóng bán (CLOSED)', async () => {
+  it('AdminFlightForm mặc định chuyến tạo mới là Nháp (DRAFT) + Đóng bán (CLOSED) và không có chọn chuyến gốc tự do', async () => {
     const fixture = TestBed.createComponent(AdminFlightForm);
     fixture.detectChanges();
     await fixture.whenStable();
     fixture.detectChanges();
 
     const el = fixture.nativeElement as HTMLElement;
-    const opSelect = el.querySelector('#ff-op') as HTMLSelectElement;
-    const salesSelect = el.querySelector('#ff-sales') as HTMLSelectElement;
-    expect(opSelect.value).toBe('DRAFT');
-    expect(salesSelect.value).toBe('CLOSED');
-    expect(el.querySelector('app-flight-search-picker')).toBeTruthy();
+    const text = el.textContent ?? '';
+    expect(text).toContain('Nháp (DRAFT)');
+    expect(text).toContain('Đóng bán (CLOSED)');
+    expect(el.querySelector('app-flight-search-picker')).toBeNull();
   });
 
   it('AdminFlightDetail hiển thị trạng thái tiếng Việt và danh sách hành khách không có Check-in', async () => {
@@ -74,7 +75,23 @@ describe('AdminFlights & Staff FlightDetail (Cụm DA2.1 / 3A)', () => {
     expect(text).toContain('Nguyễn Minh Anh');
     expect(text).toContain('DH-1049');
     expect(text).toContain('Bảng giá');
+    // VN-210 chỉ mới lấp đầy 6/36 (16.7% < 95%) nên không hiện nút Mở chuyến bổ sung
+    expect(text).not.toContain('Mở chuyến bổ sung');
     expect(text).not.toContain('Đã check-in');
+  });
+
+  it('MockRegistry lọc LOW_SEATS và xếp hạng theo ghế trống tăng dần', () => {
+    const registry = new MockRegistry();
+    const res = registry.resolve(
+      'GET',
+      '/api/admin/flights?seat_filter=LOW_SEATS&sort=available_seats,asc',
+    ) as ApiResponse<{ items: FlightRecord[] }>;
+
+    expect(res.code).toBe(1000);
+    const items = res.data.items;
+    for (let i = 1; i < items.length; i++) {
+      expect(items[i - 1].available_seats ?? 0).toBeLessThanOrEqual(items[i].available_seats ?? 0);
+    }
   });
 
   it('MockRegistry từ chối tạo chuyến bay trùng sân bay đi và đến (1006)', () => {

@@ -10,6 +10,7 @@ import {
   FlightPayload,
   FlightRecord,
   FlightSeatMap,
+  RouteDurationEstimate,
   SeatInventoryRequestPayload,
 } from '@core/models/flight.model';
 
@@ -23,6 +24,8 @@ export interface FlightListQuery {
   departure_date?: string;
   operation_status?: string;
   sales_status?: string;
+  seat_filter?: string;
+  sort?: string;
 }
 
 export interface FlightFareListQuery {
@@ -31,6 +34,18 @@ export interface FlightFareListQuery {
   keyword?: string;
   flight_id?: number | string;
   fare_class_id?: number | string;
+  valid_from?: string;
+  valid_to?: string;
+}
+
+export interface FlightFareOverlapQuery {
+  flight_id: number;
+  fare_class_id: number;
+  effective_from?: string | null;
+  effective_to?: string | null;
+  exclude_id?: number | null;
+  page?: number;
+  size?: number;
 }
 
 function buildParams(query: Record<string, unknown>): HttpParams {
@@ -57,6 +72,18 @@ export class FlightAdminService {
 
   getById(id: number): Observable<ApiResponse<FlightDetailRecord>> {
     return this.http.get<ApiResponse<FlightDetailRecord>>(`${this.baseUrl}/${id}`);
+  }
+
+  routeDuration(
+    departureAirportId: number,
+    arrivalAirportId: number,
+  ): Observable<ApiResponse<RouteDurationEstimate>> {
+    return this.http.get<ApiResponse<RouteDurationEstimate>>(`${this.baseUrl}/route-duration`, {
+      params: buildParams({
+        departure_airport_id: departureAirportId,
+        arrival_airport_id: arrivalAirportId,
+      }),
+    });
   }
 
   create(payload: FlightPayload): Observable<ApiResponse<FlightRecord>> {
@@ -89,6 +116,12 @@ export class FlightFareService {
   list(query: FlightFareListQuery = {}): Observable<ApiResponse<PageData<FlightFare>>> {
     return this.http.get<ApiResponse<PageData<FlightFare>>>(this.baseUrl, {
       params: buildParams(query as Record<string, unknown>),
+    });
+  }
+
+  overlaps(query: FlightFareOverlapQuery): Observable<ApiResponse<PageData<FlightFare>>> {
+    return this.http.get<ApiResponse<PageData<FlightFare>>>(`${this.baseUrl}/overlaps`, {
+      params: buildParams(query as unknown as Record<string, unknown>),
     });
   }
 

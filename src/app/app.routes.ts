@@ -481,6 +481,30 @@ export const routes: Routes = [
         data: { title: 'Bảng giá chuyến bay' },
       },
       {
+        path: 'flight-fares/new',
+        loadComponent: () =>
+          import('@features/admin/pages/flight-fares/flight-fare-form').then(
+            (m) => m.AdminFlightFareForm,
+          ),
+        data: { title: 'Thêm dòng bảng giá' },
+      },
+      {
+        path: 'flight-fares/:id',
+        loadComponent: () =>
+          import('@features/admin/pages/flight-fares/flight-fare-detail').then(
+            (m) => m.AdminFlightFareDetail,
+          ),
+        data: { title: 'Chi tiết bảng giá chuyến bay' },
+      },
+      {
+        path: 'flight-fares/:id/edit',
+        loadComponent: () =>
+          import('@features/admin/pages/flight-fares/flight-fare-form').then(
+            (m) => m.AdminFlightFareForm,
+          ),
+        data: { title: 'Sửa dòng bảng giá' },
+      },
+      {
         path: 'flight-seat-inventory',
         loadComponent: () =>
           import('@features/admin/pages/flight-seat-inventory/flight-seat-inventory').then(
@@ -501,6 +525,14 @@ export const routes: Routes = [
             (m) => m.BookingDetailPage,
           ),
         data: { title: 'Chi tiết đặt chỗ', adminMode: true },
+      },
+      {
+        path: 'support-chat',
+        loadComponent: () =>
+          import('@features/admin/pages/support-chat/support-chat-inbox').then(
+            (m) => m.SupportChatInbox,
+          ),
+        data: { title: 'Hộp thư hỗ trợ' },
       },
       {
         path: 'profile',

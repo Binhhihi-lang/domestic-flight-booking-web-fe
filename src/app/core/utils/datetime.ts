@@ -40,3 +40,16 @@ export function formatVnDateTime(
     ...options,
   });
 }
+
+/** Định dạng thời điểm theo giờ Việt Nam, dùng trong dấu thời gian của chat. */
+export function formatVnTime(iso: string | null | undefined): string {
+  const date = parseServerInstant(iso);
+  if (Number.isNaN(date.getTime())) {
+    return '';
+  }
+  return date.toLocaleTimeString('vi-VN', {
+    timeZone: VN_TIME_ZONE,
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}

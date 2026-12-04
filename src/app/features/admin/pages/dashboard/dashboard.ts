@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { MatIconModule } from '@angular/material/icon';
 import { catchError, of } from 'rxjs';
 import {
@@ -8,6 +8,7 @@ import {
   OperationalDashboard,
   OverviewDashboard,
 } from '@core/models/dashboard.model';
+import { meetsSupplementaryThreshold } from '@core/models/flight.model';
 import { AuthService } from '@core/services/auth.service';
 import { DashboardService } from '@core/services/dashboard.service';
 import { PageHeader } from '@shared/components/page-header/page-header';
@@ -72,6 +73,7 @@ const BOOKING_STATUS_META: Record<string, { label: string; tone: BadgeTone }> = 
 export class AdminDashboard implements OnInit {
   protected readonly authService = inject(AuthService);
   private readonly dashboardService = inject(DashboardService);
+  private readonly router = inject(Router);
 
   protected readonly loading = signal(true);
   protected readonly overview = signal<OverviewDashboard | null>(null);
@@ -198,6 +200,12 @@ export class AdminDashboard implements OnInit {
     () => this.operational()?.today_schedule ?? [],
   );
 
+  protected readonly highDemandFlights = computed<FlightOperationItem[]>(() =>
+    this.isAdmin()
+      ? (this.overview()?.high_demand_flights ?? [])
+      : (this.operational()?.high_demand_flights ?? []),
+  );
+
   protected readonly pendingActions = computed<ActionRequiredItem[]>(
     () => this.operational()?.pending_actions ?? [],
   );
@@ -259,6 +267,18 @@ export class AdminDashboard implements OnInit {
     if (ratio >= 0.9) return 'danger';
     if (ratio >= 0.75) return 'warning';
     return 'success';
+  }
+
+  protected openFlightDetail(flightId: number): void {
+    void this.router.navigate(['/admin/flights', flightId]);
+  }
+
+  protected canOpenSupplementary(f: FlightOperationItem): boolean {
+    return (
+      f.sales_status === 'OPEN' &&
+      (f.operation_status === 'SCHEDULED' || f.operation_status === 'DELAYED') &&
+      meetsSupplementaryThreshold(f.seat_capacity, f.available_seats)
+    );
   }
 
   protected opStatusMeta(status: string): { label: string; tone: BadgeTone } {

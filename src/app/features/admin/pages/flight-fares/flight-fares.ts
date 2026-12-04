@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { MatDialog } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
 import { MatSnackBar } from '@angular/material/snack-bar';
@@ -9,7 +9,7 @@ import { catchError, forkJoin, of } from 'rxjs';
 import { FlightFare, FlightRecord } from '@core/models/flight.model';
 import { SeatClass } from '@core/models/fleet-news.model';
 import { FareClassService } from '@core/services/catalog.service';
-import { FlightFareService } from '@core/services/flight-admin.service';
+import { FlightAdminService, FlightFareService } from '@core/services/flight-admin.service';
 import { ConfirmDialog, ConfirmDialogData } from '@shared/components/confirm-dialog/confirm-dialog';
 import { EmptyState } from '@shared/components/empty-state/empty-state';
 import { FlightSearchPicker } from '@shared/components/flight-search-picker/flight-search-picker';
@@ -60,9 +60,9 @@ const SEAT_CLASS_LABELS: Record<SeatClass, string> = {
           <mat-icon aria-hidden="true">content_copy</mat-icon>
           Sao chép từ chuyến khác
         </app-app-button>
-        <app-app-button variant="primary" (clicked)="toggleCreateForm()">
-          <mat-icon aria-hidden="true">{{ showForm() ? 'close' : 'add' }}</mat-icon>
-          {{ showForm() ? 'Đóng biểu mẫu' : 'Thêm dòng giá' }}
+        <app-app-button variant="primary" (clicked)="goToCreate()">
+          <mat-icon aria-hidden="true">add</mat-icon>
+          Thêm dòng giá
         </app-app-button>
       </app-page-header>
 
@@ -89,6 +89,32 @@ const SEAT_CLASS_LABELS: Record<SeatClass, string> = {
             }
           </select>
         </div>
+        <div class="ffare-field ffare-field--date">
+          <label for="ff-valid-from">Hiệu lực từ ngày</label>
+          <input
+            id="ff-valid-from"
+            type="date"
+            [ngModel]="filterValidFrom()"
+            (ngModelChange)="filterValidFrom.set($event); onFilterChange()"
+          />
+        </div>
+        <div class="ffare-field ffare-field--date">
+          <label for="ff-valid-to">Hiệu lực đến ngày</label>
+          <input
+            id="ff-valid-to"
+            type="date"
+            [ngModel]="filterValidTo()"
+            (ngModelChange)="filterValidTo.set($event); onFilterChange()"
+          />
+        </div>
+        @if (hasActiveFilters()) {
+          <div class="ffare-field ffare-field--clear">
+            <app-app-button variant="ghost" size="sm" (clicked)="clearFilters()">
+              <mat-icon aria-hidden="true">filter_alt_off</mat-icon>
+              Bỏ lọc
+            </app-app-button>
+          </div>
+        }
       </div>
 
       @if (showForm()) {
@@ -102,6 +128,14 @@ const SEAT_CLASS_LABELS: Record<SeatClass, string> = {
 
           @if (formError()) {
             <app-alert tone="error" title="Không thể lưu bảng giá" [message]="formError()!" />
+            @if (hasOverlapConflict()) {
+              <div class="ffare-overlap-cta">
+                <app-app-button variant="ghost" size="sm" (clicked)="openOverlapModal()">
+                  <mat-icon aria-hidden="true">layers</mat-icon>
+                  Xem danh sách {{ overlapTotalItems() || '' }} dòng giá bị trùng
+                </app-app-button>
+              </div>
+            }
           }
 
           <form class="ffare-form" (ngSubmit)="saveFare()">
@@ -254,7 +288,13 @@ const SEAT_CLASS_LABELS: Record<SeatClass, string> = {
               </thead>
               <tbody>
                 @for (row of rows(); track row.id) {
-                  <tr>
+                  <tr
+                    class="ffare-row"
+                    tabindex="0"
+                    role="link"
+                    (click)="goToDetail(row.id)"
+                    (keydown.enter)="goToDetail(row.id)"
+                  >
                     <td>
                       <div class="ffare-primary">{{ row.fare_class_code }} — {{ row.fare_class_name }}</div>
                       <div class="ffare-flight-sub">{{ row.flight_number }}</div>
@@ -271,7 +311,7 @@ const SEAT_CLASS_LABELS: Record<SeatClass, string> = {
                       <span>{{ formatDate(row.effective_from) }}</span>
                       <span>→ {{ row.effective_to ? formatDate(row.effective_to) : 'Không giới hạn' }}</span>
                     </td>
-                    <td class="col-actions">
+                    <td class="col-actions" (click)="$event.stopPropagation()">
                       <div class="ffare-row-acts">
                         <button
                           type="button"
@@ -289,6 +329,7 @@ const SEAT_CLASS_LABELS: Record<SeatClass, string> = {
                         >
                           Xóa
                         </button>
+                        <mat-icon class="rowchev" aria-hidden="true">chevron_right</mat-icon>
                       </div>
                     </td>
                   </tr>
@@ -381,6 +422,115 @@ const SEAT_CLASS_LABELS: Record<SeatClass, string> = {
                 (clicked)="executeCopyFares()"
               >
                 {{ copying() ? 'Đang sao chép...' : 'Xác nhận sao chép' }}
+              </app-app-button>
+            </div>
+          </div>
+        </div>
+      }
+
+      @if (overlapModalOpen()) {
+        <div class="vf-modal-backdrop" (click)="closeOverlapModal()">
+          <div
+            class="vf-modal-panel ffare-overlap-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="overlap-fare-title"
+            (click)="$event.stopPropagation()"
+          >
+            <div class="ffare-modal-head">
+              <div>
+                <h2 id="overlap-fare-title">
+                  Chồng lấn với {{ overlapTotalItems() }} dòng giá khác
+                </h2>
+                <p class="ffare-overlap-sub">
+                  Các dòng giá bên dưới có khoảng hiệu lực trùng với khoảng bạn đang lưu. Hãy điều chỉnh lại khoảng thời gian hoặc mở dòng giá cũ để cập nhật.
+                </p>
+              </div>
+              <button
+                type="button"
+                class="ffare-modal-close"
+                aria-label="Đóng"
+                (click)="closeOverlapModal()"
+              >
+                <mat-icon>close</mat-icon>
+              </button>
+            </div>
+
+            <div class="ffare-modal-body">
+              @if (overlapLoading()) {
+                <div class="ffare-skel">
+                  <app-skeleton-block height="38px" />
+                  <app-skeleton-block height="38px" />
+                  <app-skeleton-block height="38px" />
+                </div>
+              } @else if (overlapRows().length === 0) {
+                <app-empty-state
+                  icon="layers"
+                  message="Không tìm thấy dòng giá trùng khớp"
+                />
+              } @else {
+                <div class="ffare-table-wrap">
+                  <table class="ffare-table ffare-table--compact">
+                    <thead>
+                      <tr>
+                        <th>Hạng vé</th>
+                        <th class="col-num">Giá người lớn</th>
+                        <th>Hiệu lực từ</th>
+                        <th>Hiệu lực đến</th>
+                        <th class="col-actions">Thao tác</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      @for (item of overlapRows(); track item.id) {
+                        <tr>
+                          <td>
+                            <div class="ffare-primary">{{ item.fare_class_code }}</div>
+                            <div class="ffare-flight-sub">{{ item.flight_number }}</div>
+                          </td>
+                          <td class="col-num"><strong>{{ formatMoney(item.adult_price) }}</strong></td>
+                          <td class="tabular">{{ formatDateTime(item.effective_from) }}</td>
+                          <td class="tabular">{{ item.effective_to ? formatDateTime(item.effective_to) : 'Không giới hạn' }}</td>
+                          <td class="col-actions">
+                            <div class="ffare-row-acts">
+                              <button
+                                type="button"
+                                class="rowbtn"
+                                (click)="editOverlapFare(item)"
+                              >
+                                Sửa dòng này
+                              </button>
+                              <button
+                                type="button"
+                                class="rowbtn"
+                                (click)="openOverlapDetail(item.id)"
+                              >
+                                Chi tiết
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      }
+                    </tbody>
+                  </table>
+                </div>
+
+                @if (overlapTotalPages() > 1) {
+                  <app-server-pager
+                    [page]="overlapPage()"
+                    [size]="overlapSize()"
+                    [totalItems]="overlapTotalItems()"
+                    [totalPages]="overlapTotalPages()"
+                    [pageSizeOptions]="[5, 10, 20]"
+                    (pageChange)="onOverlapPageChange($event)"
+                    (sizeChange)="onOverlapSizeChange($event)"
+                  />
+                }
+              }
+            </div>
+
+            <div class="ffare-modal-foot">
+              <app-app-button variant="primary" size="sm" (clicked)="closeOverlapModal()">
+                Đã hiểu
               </app-app-button>
             </div>
           </div>
@@ -573,8 +723,25 @@ const SEAT_CLASS_LABELS: Record<SeatClass, string> = {
       border-bottom: 1px solid var(--color-border);
       white-space: nowrap;
     }
+    .ffare-row {
+      cursor: pointer;
+      transition: background-color var(--dur-fast) var(--ease);
+    }
     .ffare-table tbody tr:hover {
       background: var(--color-primary-soft);
+    }
+    .rowchev {
+      font-size: 18px;
+      width: 18px;
+      height: 18px;
+      color: var(--color-ink-subtle);
+      opacity: 0;
+      transition: opacity var(--dur-fast) var(--ease);
+    }
+    .ffare-row:hover .rowchev,
+    .ffare-row:focus-visible .rowchev {
+      opacity: 1;
+      color: var(--color-primary);
     }
     .col-num {
       text-align: right;
@@ -644,6 +811,45 @@ const SEAT_CLASS_LABELS: Record<SeatClass, string> = {
       flex-direction: column;
       gap: 16px;
     }
+    .ffare-overlap-modal {
+      max-width: 780px;
+      width: min(94vw, 780px);
+      max-height: 90vh;
+      overflow-y: auto;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    @media (max-width: 640px) {
+      .ffare-field--picker,
+      .ffare-field--select,
+      .ffare-field--date {
+        flex: 1 1 100%;
+        min-width: 0;
+        width: 100%;
+      }
+    }
+    .ffare-overlap-sub {
+      margin: 4px 0 0;
+      font-size: var(--text-small);
+      color: var(--color-ink-muted);
+    }
+    .ffare-overlap-cta {
+      display: flex;
+      justify-content: flex-start;
+    }
+    .ffare-table--compact {
+      min-width: 560px;
+    }
+    .ffare-field--date {
+      flex: 0 1 170px;
+      min-width: 150px;
+    }
+    .ffare-field--clear {
+      flex: 0 0 auto;
+      justify-content: flex-end;
+    }
     .ffare-modal-head {
       display: flex;
       align-items: center;
@@ -703,6 +909,8 @@ const SEAT_CLASS_LABELS: Record<SeatClass, string> = {
 })
 export class AdminFlightFares {
   private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
+  private readonly flightService = inject(FlightAdminService);
   private readonly fareService = inject(FlightFareService);
   private readonly fareClassService = inject(FareClassService);
   private readonly dialog = inject(MatDialog);
@@ -726,6 +934,24 @@ export class AdminFlightFares {
     this.initialFlightQuery ? Number(this.initialFlightQuery) || null : null,
   );
   protected readonly filterFareClassId = signal('');
+  protected readonly filterValidFrom = signal('');
+  protected readonly filterValidTo = signal('');
+  protected readonly hasActiveFilters = computed(
+    () =>
+      this.filterFlightId() !== null ||
+      !!this.filterFareClassId() ||
+      !!this.filterValidFrom() ||
+      !!this.filterValidTo(),
+  );
+
+  protected readonly overlapModalOpen = signal(false);
+  protected readonly overlapLoading = signal(false);
+  protected readonly overlapRows = signal<FlightFare[]>([]);
+  protected readonly overlapPage = signal(1);
+  protected readonly overlapSize = signal(5);
+  protected readonly overlapTotalItems = signal(0);
+  protected readonly overlapTotalPages = signal(1);
+  protected readonly hasOverlapConflict = signal(false);
 
   protected readonly formFlightId = signal<number | null>(null);
   protected readonly formFlightLabels = signal<Record<number, string>>({});
@@ -764,6 +990,37 @@ export class AdminFlightFares {
 
   constructor() {
     this.load();
+    const editIdParam = this.route.snapshot.queryParamMap.get('edit_id');
+    const editId = editIdParam ? Number(editIdParam) : 0;
+    if (editId > 0) {
+      this.fareService.getById(editId).subscribe({
+        next: (res) => {
+          if (res.data) {
+            this.startEdit(res.data);
+          }
+        },
+        error: () => {
+          // Bỏ qua nếu dòng giá không tồn tại
+        },
+      });
+    } else if (
+      this.route.snapshot.queryParamMap.get('open_new') === '1' &&
+      this.filterFlightId()
+    ) {
+      this.openCreateForFlight(this.filterFlightId()!);
+    }
+  }
+
+  protected goToDetail(id: number): void {
+    void this.router.navigate(['/admin/flight-fares', id]);
+  }
+
+  protected goToCreate(): void {
+    const flightId = this.filterFlightId();
+    void this.router.navigate(
+      ['/admin/flight-fares/new'],
+      flightId ? { queryParams: { flight_id: flightId } } : undefined,
+    );
   }
 
   protected onFilterFlightChange(flightId: number | null): void {
@@ -774,6 +1031,15 @@ export class AdminFlightFares {
   protected onFilterChange(): void {
     this.page.set(1);
     this.load();
+  }
+
+  protected clearFilters(): void {
+    this.filterFlightId.set(null);
+    this.filterFareClassId.set('');
+    this.filterValidFrom.set('');
+    this.filterValidTo.set('');
+    void this.router.navigate([], { queryParams: {}, replaceUrl: true });
+    this.onFilterChange();
   }
 
   protected onPageChange(nextPage: number): void {
@@ -858,36 +1124,61 @@ export class AdminFlightFares {
       this.closeForm();
       return;
     }
+    const flightId = this.filterFlightId();
+    if (flightId) {
+      this.openCreateForFlight(flightId);
+      return;
+    }
     this.editingFareId.set(null);
     this.formError.set(null);
-    this.formFlightId.set(this.filterFlightId());
+    this.hasOverlapConflict.set(false);
+    this.formFlightId.set(null);
     this.selectedFormFlight.set(null);
     this.formFareClassId.set(this.allFareClasses()[0]?.id ?? 0);
     this.formBaseFare.set(1200000);
     this.formTaxFee.set(490000);
-    this.formEffectiveFrom.set('2026-12-01T00:00');
+    this.formEffectiveFrom.set(this.nowLocalInput());
     this.formEffectiveTo.set('');
     this.showForm.set(true);
   }
 
-  protected startEdit(row: FlightFare): void {
-    this.editingFareId.set(row.id);
+  private openCreateForFlight(flightId: number): void {
+    this.editingFareId.set(null);
     this.formError.set(null);
-    this.formFlightId.set(row.flight_id);
-    this.formFlightLabels.set({ [row.flight_id]: row.flight_number });
+    this.hasOverlapConflict.set(false);
+    this.formFlightId.set(flightId);
     this.selectedFormFlight.set(null);
-    this.formFareClassId.set(row.fare_class_id);
-    this.formBaseFare.set(row.base_fare);
-    this.formTaxFee.set(row.tax_fee);
-    this.formEffectiveFrom.set(row.effective_from ? row.effective_from.slice(0, 16) : '');
-    this.formEffectiveTo.set(row.effective_to ? row.effective_to.slice(0, 16) : '');
+    this.formBaseFare.set(1200000);
+    this.formTaxFee.set(490000);
+    this.formEffectiveFrom.set(this.nowLocalInput());
+    this.formEffectiveTo.set('');
     this.showForm.set(true);
+    this.flightService
+      .getById(flightId)
+      .pipe(catchError(() => of(null)))
+      .subscribe((res) => {
+        if (!res?.data) return;
+        const f = res.data;
+        this.formFlightLabels.set({
+          ...this.formFlightLabels(),
+          [f.id]: `${f.flight_number} · ${f.departure_airport.airport_code} → ${f.arrival_airport.airport_code}`,
+        });
+        this.onFormFlightSelected(f);
+        if (f.scheduled_departure) {
+          this.formEffectiveTo.set(f.scheduled_departure.slice(0, 16));
+        }
+      });
+  }
+
+  protected startEdit(row: FlightFare): void {
+    void this.router.navigate(['/admin/flight-fares', row.id, 'edit']);
   }
 
   protected closeForm(): void {
     this.showForm.set(false);
     this.editingFareId.set(null);
     this.formError.set(null);
+    this.hasOverlapConflict.set(false);
   }
 
   protected onFormFlightSelected(flight: FlightRecord | null): void {
@@ -903,12 +1194,23 @@ export class AdminFlightFares {
   protected load(): void {
     this.loading.set(true);
     this.error.set(null);
+    if (
+      this.filterValidFrom() &&
+      this.filterValidTo() &&
+      this.filterValidTo() < this.filterValidFrom()
+    ) {
+      this.loading.set(false);
+      this.error.set('Ngày kết thúc khoảng lọc phải sau hoặc bằng ngày bắt đầu');
+      return;
+    }
     this.fareService
       .list({
         page: this.page(),
         size: this.size(),
         flight_id: this.filterFlightId() ?? undefined,
         fare_class_id: this.filterFareClassId() || undefined,
+        valid_from: this.filterValidFrom() || undefined,
+        valid_to: this.filterValidTo() || undefined,
       })
       .subscribe({
         next: (res) => {
@@ -976,11 +1278,83 @@ export class AdminFlightFares {
       },
       error: (err: Error) => {
         this.saving.set(false);
-        this.formError.set(
-          err.message || (editId !== null ? 'Không thể cập nhật bảng giá' : 'Không thể tạo bảng giá'),
-        );
+        const msg =
+          err.message || (editId !== null ? 'Không thể cập nhật bảng giá' : 'Không thể tạo bảng giá');
+        this.formError.set(msg);
+        if (msg.toLowerCase().includes('chồng lấn') || msg.toLowerCase().includes('trùng')) {
+          this.hasOverlapConflict.set(true);
+          this.overlapPage.set(1);
+          this.overlapModalOpen.set(true);
+          this.loadOverlaps();
+        } else {
+          this.hasOverlapConflict.set(false);
+        }
       },
     });
+  }
+
+  protected openOverlapModal(): void {
+    this.overlapModalOpen.set(true);
+    this.loadOverlaps();
+  }
+
+  protected closeOverlapModal(): void {
+    this.overlapModalOpen.set(false);
+  }
+
+  protected onOverlapPageChange(nextPage: number): void {
+    this.overlapPage.set(nextPage);
+    this.loadOverlaps();
+  }
+
+  protected onOverlapSizeChange(nextSize: number): void {
+    this.overlapSize.set(nextSize);
+    this.overlapPage.set(1);
+    this.loadOverlaps();
+  }
+
+  protected editOverlapFare(item: FlightFare): void {
+    this.closeOverlapModal();
+    this.startEdit(item);
+  }
+
+  protected openOverlapDetail(id: number): void {
+    this.closeOverlapModal();
+    void this.router.navigate(['/admin/flight-fares', id]);
+  }
+
+  private loadOverlaps(): void {
+    const flightId = this.formFlightId();
+    const fareClassId = this.formFareClassId();
+    if (!flightId || !fareClassId) return;
+    this.overlapLoading.set(true);
+    this.fareService
+      .overlaps({
+        flight_id: flightId,
+        fare_class_id: fareClassId,
+        effective_from: this.formEffectiveFrom() ? `${this.formEffectiveFrom()}:00` : null,
+        effective_to: this.formEffectiveTo() ? `${this.formEffectiveTo()}:00` : null,
+        exclude_id: this.editingFareId(),
+        page: this.overlapPage(),
+        size: this.overlapSize(),
+      })
+      .subscribe({
+        next: (res) => {
+          this.overlapRows.set(res.data.items);
+          this.overlapTotalItems.set(res.data.pagination.total_items);
+          this.overlapTotalPages.set(res.data.pagination.total_pages || 1);
+          this.overlapLoading.set(false);
+        },
+        error: () => {
+          this.overlapLoading.set(false);
+        },
+      });
+  }
+
+  private nowLocalInput(): string {
+    const d = new Date();
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
   }
 
   protected confirmRemoveFare(row: FlightFare): void {
@@ -1024,5 +1398,19 @@ export class AdminFlightFares {
     return Number.isNaN(d.getTime())
       ? iso
       : d.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' });
+  }
+
+  protected formatDateTime(iso: string | null): string {
+    if (!iso) return 'Ngay lập tức';
+    const d = new Date(iso);
+    return Number.isNaN(d.getTime())
+      ? iso
+      : d.toLocaleString('vi-VN', {
+          day: '2-digit',
+          month: '2-digit',
+          year: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit',
+        });
   }
 }

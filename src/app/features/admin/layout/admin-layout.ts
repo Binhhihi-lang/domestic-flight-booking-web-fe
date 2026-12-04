@@ -167,6 +167,7 @@ export class AdminLayout implements AfterViewInit {
       items: [
         { id: 'flights', path: '/admin/flights', label: 'Chuyến bay', icon: 'flight_takeoff' },
         { id: 'bookings', path: '/admin/bookings', label: 'Đặt chỗ', icon: 'confirmation_number' },
+        { id: 'support-chat', path: '/admin/support-chat', label: 'Hộp thư hỗ trợ', icon: 'forum' },
         { id: 'promotions', path: '/admin/promotions', label: 'Khuyến mãi', icon: 'local_offer' },
         { id: 'vouchers', path: '/admin/vouchers', label: 'Voucher', icon: 'redeem' },
       ],
@@ -197,6 +198,7 @@ export class AdminLayout implements AfterViewInit {
         { id: 'flight-fares', path: '/admin/flight-fares', label: 'Bảng giá chuyến', icon: 'price_change' },
         { id: 'flight-seat-inventory', path: '/admin/flight-seat-inventory', label: 'Tồn ghế chuyến', icon: 'event_available' },
         { id: 'bookings', path: '/admin/bookings', label: 'Đặt chỗ', icon: 'confirmation_number' },
+        { id: 'support-chat', path: '/admin/support-chat', label: 'Hộp thư hỗ trợ', icon: 'forum' },
       ],
     },
     {

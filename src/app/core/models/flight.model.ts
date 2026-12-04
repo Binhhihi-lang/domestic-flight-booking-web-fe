@@ -55,6 +55,7 @@ export interface FlightDetailRecord extends FlightRecord {
   available_seats: number;
   fares: FlightFare[];
   passengers?: FlightPassengerItem[];
+  supplementary_flights?: FlightRecord[];
 }
 
 /** Payload POST/PUT `/api/admin/flights`. */
@@ -67,8 +68,8 @@ export interface FlightPayload {
   arrival_airport_id: number;
   scheduled_departure: string;
   scheduled_arrival: string;
-  operation_status: FlightOperationStatus;
-  sales_status: FlightSalesStatus;
+  operation_status?: FlightOperationStatus;
+  sales_status?: FlightSalesStatus;
   parent_flight_id?: number | null;
   status_reason?: string | null;
 }
@@ -143,4 +144,29 @@ export interface SeatInventoryOverrideItem {
 
 export interface SeatInventoryRequestPayload {
   seats: SeatInventoryOverrideItem[];
+}
+
+/** Thời gian bay dự kiến theo chặng — khớp `RouteDurationResponse`. */
+export interface RouteDurationEstimate {
+  expected_minutes: number | null;
+  warn_minutes: number | null;
+  max_minutes: number;
+}
+
+/** Ngưỡng tỷ lệ lấp đầy tối thiểu (%) để mở chuyến bay bổ sung. */
+export const SUPPLEMENTARY_MIN_OCCUPANCY_PERCENT = 95;
+
+/** Giới hạn thời gian bay tối đa (phút) cho tuyến nội địa. */
+export const MAX_FLIGHT_DURATION_MINUTES = 240;
+
+export function flightOccupancyPercent(totalSeats: number, availableSeats: number): number {
+  if (totalSeats <= 0) return 0;
+  const occupied = Math.max(0, totalSeats - Math.max(0, availableSeats));
+  return Math.round((occupied / totalSeats) * 1000) / 10;
+}
+
+export function meetsSupplementaryThreshold(totalSeats: number, availableSeats: number): boolean {
+  if (totalSeats <= 0) return false;
+  const occupied = Math.max(0, totalSeats - Math.max(0, availableSeats));
+  return occupied * 100 >= totalSeats * SUPPLEMENTARY_MIN_OCCUPANCY_PERCENT;
 }

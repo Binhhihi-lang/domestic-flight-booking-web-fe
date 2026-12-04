@@ -4,6 +4,7 @@ import {
   DestroyRef,
   ElementRef,
   computed,
+  effect,
   inject,
   input,
   output,
@@ -529,6 +530,7 @@ export class FlightSearchPicker {
 
   /** Bộ đệm nhãn chuyến bay theo ID để hiển thị lại ngay sau khi chọn. */
   private readonly labelCache = signal<Record<number, string>>({});
+  private readonly fetchingIds = new Set<number>();
   private readonly search$ = new Subject<string>();
   private hasLoadedOnce = false;
 
@@ -565,6 +567,37 @@ export class FlightSearchPicker {
           this.labelCache.set(nextCache);
         }
       });
+
+    // Tự nạp thông tin chuyến bay theo ID nếu được truyền sẵn (vd: từ ?flight_id=...) mà chưa có nhãn
+    effect(() => {
+      const ids: number[] = [];
+      if (this.multiple()) {
+        ids.push(...this.selectedIds());
+      } else {
+        const single = this.selectedId();
+        if (single !== null) ids.push(single);
+      }
+      const extLabels = this.selectedLabels();
+      const cached = this.labelCache();
+      for (const id of ids) {
+        if (!id || extLabels[id] || cached[id] || this.fetchingIds.has(id)) continue;
+        this.fetchingIds.add(id);
+        this.flightService
+          .getById(id)
+          .pipe(
+            catchError(() => of(null)),
+            takeUntilDestroyed(this.destroyRef),
+          )
+          .subscribe((res) => {
+            if (res?.data) {
+              this.labelCache.set({
+                ...this.labelCache(),
+                [id]: this.formatFlightLabel(res.data),
+              });
+            }
+          });
+      }
+    });
   }
 
   protected onFocus(): void {
