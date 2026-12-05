@@ -44,6 +44,11 @@ export interface LoginRequest {
   password: string;
 }
 
+/** Payload POST /auth/google — Google Identity Services ID Token. */
+export interface GoogleLoginRequest {
+  id_token: string;
+}
+
 /** Payload PUT /profile. */
 export interface UpdateProfileRequest {
   full_name?: string;

@@ -6,6 +6,7 @@ import { MatSnackBar } from '@angular/material/snack-bar';
 import { AuthService } from '@core/services/auth.service';
 import { AuthAside } from '@shared/components/auth-aside/auth-aside';
 import { BrandLogo } from '@shared/components/brand-logo/brand-logo';
+import { GoogleAuthButton } from '@shared/components/google-auth-button/google-auth-button';
 
 /**
  * AUTH-02 — Đăng nhập (API Design v0.2 mục 2.1), bám mockup P6.
@@ -18,7 +19,7 @@ import { BrandLogo } from '@shared/components/brand-logo/brand-logo';
 @Component({
   selector: 'app-login',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, RouterLink, MatIconModule, AuthAside, BrandLogo],
+  imports: [ReactiveFormsModule, RouterLink, MatIconModule, AuthAside, BrandLogo, GoogleAuthButton],
   templateUrl: './login.html',
   styleUrl: './login.css',
 })
@@ -66,6 +67,24 @@ export class Login {
       next: () => {
         this.loading.set(false);
         this.snackBar.open('Đăng nhập thành công.', 'Đóng', { duration: 2500 });
+        const redirect = this.router.parseUrl(this.router.url).queryParams['redirect'];
+        this.router.navigateByUrl(redirect ?? '/');
+      },
+      error: (error: Error) => {
+        this.loading.set(false);
+        this.errorMessage.set(error.message);
+      },
+    });
+  }
+
+  protected onGoogleCredential(idToken: string): void {
+    this.loading.set(true);
+    this.errorMessage.set('');
+
+    this.authService.loginWithGoogle(idToken).subscribe({
+      next: () => {
+        this.loading.set(false);
+        this.snackBar.open('Đăng nhập Google thành công.', 'Đóng', { duration: 2500 });
         const redirect = this.router.parseUrl(this.router.url).queryParams['redirect'];
         this.router.navigateByUrl(redirect ?? '/');
       },
