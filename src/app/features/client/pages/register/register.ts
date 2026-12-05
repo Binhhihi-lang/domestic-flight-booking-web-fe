@@ -12,6 +12,7 @@ import { MatSnackBar } from '@angular/material/snack-bar';
 import { AuthService } from '@core/services/auth.service';
 import { AuthAside, AuthAsideStat } from '@shared/components/auth-aside/auth-aside';
 import { BrandLogo } from '@shared/components/brand-logo/brand-logo';
+import { GoogleAuthButton } from '@shared/components/google-auth-button/google-auth-button';
 
 function passwordsMatchValidator(group: AbstractControl): ValidationErrors | null {
   const password = group.get('password')?.value ?? '';
@@ -26,7 +27,7 @@ function passwordsMatchValidator(group: AbstractControl): ValidationErrors | nul
 @Component({
   selector: 'app-register',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, RouterLink, MatIconModule, AuthAside, BrandLogo],
+  imports: [ReactiveFormsModule, RouterLink, MatIconModule, AuthAside, BrandLogo, GoogleAuthButton],
   templateUrl: './register.html',
   styleUrl: './register.css',
 })
@@ -96,10 +97,29 @@ export class Register {
     this.authService.register({ full_name, email, phone, password }).subscribe({
       next: () => {
         this.loading.set(false);
-        this.snackBar.open('Đăng ký thành công. Vui lòng đăng nhập.', 'Đóng', {
-          duration: 3500,
+        this.snackBar.open('Đăng ký thành công. Chào mừng bạn đến với VinaFly!', 'Đóng', {
+          duration: 3000,
         });
-        this.router.navigate(['/login']);
+        this.router.navigateByUrl('/');
+      },
+      error: (error: Error) => {
+        this.loading.set(false);
+        this.errorMessage.set(error.message);
+      },
+    });
+  }
+
+  protected onGoogleCredential(idToken: string): void {
+    this.loading.set(true);
+    this.errorMessage.set('');
+
+    this.authService.loginWithGoogle(idToken).subscribe({
+      next: () => {
+        this.loading.set(false);
+        this.snackBar.open('Đăng ký Google thành công. Chào mừng bạn đến với VinaFly!', 'Đóng', {
+          duration: 3000,
+        });
+        this.router.navigateByUrl('/');
       },
       error: (error: Error) => {
         this.loading.set(false);

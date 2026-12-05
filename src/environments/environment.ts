@@ -11,4 +11,9 @@ export const environment = {
    * Production phải false để không ai tự đánh dấu đơn đã thanh toán.
    */
   allowPaymentSimulation: true,
+  /**
+   * Google OAuth 2.0 Client ID (Web application) lấy từ Google Cloud Console.
+   * Thay giá trị placeholder bên dưới bằng Client ID thật khi cấu hình.
+   */
+  googleClientId: '971635717798-496fpf19ojoc66vrl3lmc476kn4cqjjo.apps.googleusercontent.com',
 };

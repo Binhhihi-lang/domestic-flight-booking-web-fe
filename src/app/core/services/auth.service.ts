@@ -48,8 +48,12 @@ export class AuthService {
     return this.currentUserSignal()?.permissions?.includes(permissionKey) ?? false;
   }
 
-  register(payload: RegisterRequest): Observable<ApiResponse<User>> {
-    return this.http.post<ApiResponse<User>>(`${this.baseUrl}/auth/register`, payload);
+  register(payload: RegisterRequest): Observable<ApiResponse<LoginResponse>> {
+    return this.http.post<ApiResponse<LoginResponse>>(`${this.baseUrl}/auth/register`, payload).pipe(
+      tap((res) => {
+        this.applySession(res.data);
+      }),
+    );
   }
 
   login(payload: LoginRequest): Observable<ApiResponse<LoginResponse>> {
@@ -58,6 +62,16 @@ export class AuthService {
         this.applySession(res.data);
       }),
     );
+  }
+
+  loginWithGoogle(idToken: string): Observable<ApiResponse<LoginResponse>> {
+    return this.http
+      .post<ApiResponse<LoginResponse>>(`${this.baseUrl}/auth/google`, { id_token: idToken })
+      .pipe(
+        tap((res) => {
+          this.applySession(res.data);
+        }),
+      );
   }
 
   /** Làm mới cặp access/refresh token bằng `refresh_token` đang lưu. */
