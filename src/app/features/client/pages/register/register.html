@@ -106,6 +106,13 @@
         </button>
       </form>
 
+      <app-google-auth-button
+        mode="signup_with"
+        [disabled]="loading()"
+        (credential)="onGoogleCredential($event)"
+        (authError)="errorMessage.set($event)"
+      />
+
       <p class="auth__foot">Đã có tài khoản? <a routerLink="/login">Đăng nhập</a></p>
     </div>
   </div>

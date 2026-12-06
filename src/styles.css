@@ -1,3 +1,73 @@
+/* =====================================================================
+   Thông báo (MatSnackBar): thẻ sáng, viền trái màu thương hiệu,
+   thay cho nền đen mặc định. Dùng token trong _tokens.scss.
+   ===================================================================== */
+.mat-mdc-snack-bar-container {
+  margin-top: 72px !important; /* né thanh header */
+  --mat-snack-bar-container-color: var(--color-surface);
+  --mat-snack-bar-supporting-text-color: var(--color-ink);
+  --mat-snack-bar-button-color: var(--color-primary);
+  --mdc-snackbar-container-color: var(--color-surface);
+  --mdc-snackbar-supporting-text-color: var(--color-ink);
+  --mat-snack-bar-button-color: var(--color-primary);
+}
+
+.mat-mdc-snack-bar-container .mdc-snackbar__surface {
+  background: var(--color-surface) !important;
+  color: var(--color-ink) !important;
+  border: 1px solid var(--color-border);
+  border-left: 4px solid var(--color-primary-bright);
+  border-radius: var(--radius, 12px);
+  box-shadow: 0 8px 24px rgba(3, 18, 26, 0.14);
+  min-width: 280px;
+}
+
+.mat-mdc-snack-bar-container .mdc-snackbar__label {
+  color: var(--color-ink) !important;
+  font-weight: 500;
+}
+
+.mat-mdc-snack-bar-container .mat-mdc-snack-bar-action {
+  color: var(--color-primary) !important;
+}
+
+/* Màu theo loại thông báo (class do VfSnackBar tự gắn) */
+.vf-snack--success .mdc-snackbar__surface {
+  background: var(--color-success-soft) !important;
+  border-left-color: var(--color-success) !important;
+}
+.vf-snack--success .mdc-snackbar__label,
+.vf-snack--success .mat-mdc-snack-bar-action {
+  color: var(--color-on-success-soft) !important;
+}
+
+.vf-snack--error .mdc-snackbar__surface {
+  background: var(--color-danger-soft) !important;
+  border-left-color: var(--color-danger) !important;
+}
+.vf-snack--error .mdc-snackbar__label,
+.vf-snack--error .mat-mdc-snack-bar-action {
+  color: var(--color-on-danger-soft) !important;
+}
+
+.vf-snack--warning .mdc-snackbar__surface {
+  background: var(--color-warning-soft) !important;
+  border-left-color: var(--color-warning) !important;
+}
+.vf-snack--warning .mdc-snackbar__label,
+.vf-snack--warning .mat-mdc-snack-bar-action {
+  color: var(--color-on-warning-soft) !important;
+}
+
+.vf-snack--info .mdc-snackbar__surface {
+  background: var(--color-info-soft) !important;
+  border-left-color: var(--color-info) !important;
+}
+.vf-snack--info .mdc-snackbar__label,
+.vf-snack--info .mat-mdc-snack-bar-action {
+  color: var(--color-on-info-soft) !important;
+}
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
