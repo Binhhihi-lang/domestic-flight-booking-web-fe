@@ -1,5 +1,8 @@
 # DomesticFlightBookingWebFrontend
 
+[![CI - Frontend Build & Test](https://github.com/Binhhihi-lang/domestic-flight-booking-web-fe/actions/workflows/ci.yml/badge.svg)](https://github.com/Binhhihi-lang/domestic-flight-booking-web-fe/actions/workflows/ci.yml)
+[![Build and Deploy Frontend to VPS](https://github.com/Binhhihi-lang/domestic-flight-booking-web-fe/actions/workflows/deploy.yml/badge.svg)](https://github.com/Binhhihi-lang/domestic-flight-booking-web-fe/actions/workflows/deploy.yml)
+
 > **Tài liệu dự án (bản đọc nhanh):** [docs/du-an/README.md](docs/du-an/README.md)
 
 This project was generated using [Angular CLI](https://github.com/angular/angular-cli) version 22.1.7.
