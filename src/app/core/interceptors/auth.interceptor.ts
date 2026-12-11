@@ -34,20 +34,28 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
   return next(authorizedReq).pipe(
     catchError((error: HttpErrorResponse) => {
       const body = error.error as ApiResponse<unknown> | null;
+      const isAccountInactive = body?.code === ApiCode.ACCOUNT_INACTIVE;
       const isUnauthorized = error.status === 401 || body?.code === ApiCode.UNAUTHENTICATED;
+
+      // Tài khoản bị khóa/vô hiệu hóa → buộc đăng xuất ngay, không thử refresh.
+      if (isAccountInactive && !isPublicAuth) {
+        authService.forceLogout(extractMessage(error, body));
+        return throwError(() => new Error(extractMessage(error, body)));
+      }
 
       if (isUnauthorized && !isPublicAuth) {
         const refreshToken = tokenService.getRefreshToken();
         if (!refreshToken) {
-          authService.clearSession();
+          authService.forceLogout(extractMessage(error, body));
           return throwError(() => new Error(extractMessage(error, body)));
         }
 
         if (!refreshInFlight$) {
           refreshInFlight$ = authService.refreshToken().pipe(
             map((res) => res.data.access_token),
-            catchError((refreshErr) => {
-              authService.clearSession();
+            catchError((refreshErr: HttpErrorResponse) => {
+              const refreshBody = refreshErr.error as ApiResponse<unknown> | null;
+              authService.forceLogout(extractMessage(refreshErr, refreshBody));
               return throwError(() => refreshErr);
             }),
             finalize(() => {
@@ -62,8 +70,12 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
             next(req.clone({ setHeaders: { Authorization: `Bearer ${newToken}` } })).pipe(
               catchError((retryErr: HttpErrorResponse) => {
                 const retryBody = retryErr.error as ApiResponse<unknown> | null;
-                if (retryErr.status === 401 || retryBody?.code === ApiCode.UNAUTHENTICATED) {
-                  authService.clearSession();
+                if (
+                  retryErr.status === 401 ||
+                  retryBody?.code === ApiCode.UNAUTHENTICATED ||
+                  retryBody?.code === ApiCode.ACCOUNT_INACTIVE
+                ) {
+                  authService.forceLogout(extractMessage(retryErr, retryBody));
                 }
                 return throwError(() => new Error(extractMessage(retryErr, retryBody)));
               }),

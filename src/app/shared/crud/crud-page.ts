@@ -19,6 +19,7 @@ import { environment } from '@env/environment';
 import { ApiResponse, BulkResult, ListQuery } from '@core/models/api-response.model';
 import { BaseCrudService } from '@core/services/base-crud.service';
 import { UploadService } from '@core/services/upload.service';
+import { formatBulkMessage, summaryFromCrud } from '@core/utils/bulk-result';
 import { ConfirmDialog } from '@shared/components/confirm-dialog/confirm-dialog';
 import { EmptyState } from '@shared/components/empty-state/empty-state';
 import { PageHeader } from '@shared/components/page-header/page-header';
@@ -183,6 +184,21 @@ export class CrudPage<T extends { id: number }, P = Partial<T>> implements OnIni
     }
   }
 
+  /** Tên hiển thị của bản ghi theo id — dùng cho thông báo bulk thay vì "#id". */
+  private rowName(id: number): string | undefined {
+    const row = this.rows().find((item) => item.id === id) as Record<string, unknown> | undefined;
+    if (!row) {
+      return undefined;
+    }
+    for (const key of ['name', 'full_name', 'fullName', 'code', 'title']) {
+      const value = row[key];
+      if (typeof value === 'string' && value.trim()) {
+        return value;
+      }
+    }
+    return undefined;
+  }
+
   protected readonly bulkLabels = computed<CrudBulkConfig>(
     () =>
       this.config().bulk ?? {
@@ -205,8 +221,8 @@ export class CrudPage<T extends { id: number }, P = Partial<T>> implements OnIni
     const label = isActive ? bulk.activeLabel : bulk.inactiveLabel;
     this.runBulkRequest(
       (svc) => svc.bulkToggle(ids, isActive ? bulk.activeStatus : bulk.inactiveStatus),
-      `Đã ${label.toLowerCase()}`,
-      ids.length,
+      label.toLowerCase(),
+      this.config().title.toLowerCase(),
     );
   }
 
@@ -235,16 +251,16 @@ export class CrudPage<T extends { id: number }, P = Partial<T>> implements OnIni
         }
         this.runBulkRequest(
           (svc) => svc.bulkRemove(ids),
-          'Đã xóa',
-          ids.length,
+          'xóa',
+          this.config().title.toLowerCase(),
         );
       });
   }
 
   private runBulkRequest(
     request: (svc: BaseCrudService<T, P>) => Observable<ApiResponse<BulkResult>>,
-    verb: string,
-    total: number,
+    action: string,
+    noun: string,
   ): void {
     this.saving.set(true);
     request(this.service()).subscribe({
@@ -252,15 +268,12 @@ export class CrudPage<T extends { id: number }, P = Partial<T>> implements OnIni
         this.saving.set(false);
         this.clearSelection();
         this.load();
-
-        const failed = res.data?.failed ?? [];
-        if (failed.length === 0) {
-          this.notify(`${verb} ${total} bản ghi`);
-          return;
-        }
-        const detail = failed.map((f) => `#${f.id} (${f.message})`).join('; ');
         this.notify(
-          `${verb} ${total - failed.length}/${total} bản ghi. Không xử lý được ${failed.length}: ${detail}`,
+          formatBulkMessage(summaryFromCrud(res.data), {
+            action,
+            noun,
+            nameOf: (id) => this.rowName(id),
+          }),
         );
       },
       error: (err: Error) => {

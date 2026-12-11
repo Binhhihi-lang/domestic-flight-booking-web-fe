@@ -152,7 +152,7 @@ describe('Cụm 2 — Admin Layout, Routes & Master Data', () => {
     expect(buttons.some((b) => b.includes('Thêm máy bay'))).toBe(false);
   });
 
-  it('AdminUsers tắt bulk checkbox, hiện cột Điện thoại và ẩn nút Xóa trên tài khoản ADMIN', async () => {
+  it('AdminUsers bật bulk checkbox, hiện cột Điện thoại và ẩn nút Xóa trên tài khoản ADMIN', async () => {
     await TestBed.configureTestingModule({
       imports: [AdminUsers],
       providers: [
@@ -168,7 +168,7 @@ describe('Cụm 2 — Admin Layout, Routes & Master Data', () => {
     fixture.detectChanges();
 
     const el = fixture.nativeElement as HTMLElement;
-    expect(el.querySelectorAll('.col-check').length).toBe(0);
+    expect(el.querySelectorAll('input[type="checkbox"]').length).toBeGreaterThan(0);
 
     const headers = [...el.querySelectorAll('th')].map((h) => h.textContent?.trim());
     expect(headers).toContain('Điện thoại');
@@ -176,8 +176,8 @@ describe('Cụm 2 — Admin Layout, Routes & Master Data', () => {
     const rows = [...el.querySelectorAll('tbody tr')];
     const adminRow = rows.find((r) => r.textContent?.includes('admin@demo.local'));
     const staffRow = rows.find((r) => r.textContent?.includes('staff@demo.local'));
-    expect(adminRow?.querySelector('.rowbtn--danger')).toBeNull();
-    expect(staffRow?.querySelector('.rowbtn--danger')).not.toBeNull();
+    expect(adminRow?.querySelector('button[title*="xóa mềm"]')).toBeNull();
+    expect(staffRow?.querySelector('button[title*="xóa mềm"]')).not.toBeNull();
   });
 
   it('AdminNews hiện cột Danh mục và filter trạng thái bỏ UNPUBLISHED', async () => {

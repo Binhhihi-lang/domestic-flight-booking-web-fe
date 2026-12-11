@@ -1,5 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, computed, inject, signal } from '@angular/core';
+import { Router } from '@angular/router';
+import { MatSnackBar } from '@angular/material/snack-bar';
 import { Observable, tap } from 'rxjs';
 import { environment } from '@env/environment';
 import { ApiResponse } from '@core/models/api-response.model';
@@ -26,7 +28,10 @@ export class AuthService {
   private readonly http = inject(HttpClient);
   private readonly tokenService = inject(TokenService);
   private readonly chatSocket = inject(ChatSocketService);
+  private readonly router = inject(Router);
+  private readonly snackBar = inject(MatSnackBar);
   private readonly baseUrl = `${environment.apiBaseUrl}`;
+  private lastForceLogoutAt = 0;
 
   private readonly currentUserSignal = signal<AuthenticatedUser | null>(
     this.tokenService.getUser<AuthenticatedUser>(),
@@ -108,6 +113,35 @@ export class AuthService {
     this.chatSocket.disconnect();
     this.tokenService.clear();
     this.currentUserSignal.set(null);
+  }
+
+  /**
+   * Buộc đăng xuất và đưa ngay về trang `/login` khi tài khoản bị khóa/xóa,
+   * vai trò/quyền bị thay đổi hoặc phiên bị thu hồi ở server.
+   */
+  forceLogout(message?: string): void {
+    this.clearSession();
+    const now = Date.now();
+    const currentUrl = this.router.url || '';
+    const onAuthPage =
+      currentUrl.startsWith('/login') ||
+      currentUrl.startsWith('/register') ||
+      currentUrl.startsWith('/forgot-password');
+
+    if (now - this.lastForceLogoutAt > 2000) {
+      this.lastForceLogoutAt = now;
+      this.snackBar.open(
+        message || 'Phiên đăng nhập đã hết hạn hoặc phân quyền thay đổi. Vui lòng đăng nhập lại.',
+        'Đóng',
+        { duration: 4000 },
+      );
+    }
+
+    if (!onAuthPage) {
+      this.router.navigate(['/login'], {
+        queryParams: currentUrl && currentUrl !== '/' ? { returnUrl: currentUrl } : undefined,
+      });
+    }
   }
 
   getProfile(): Observable<ApiResponse<User>> {
