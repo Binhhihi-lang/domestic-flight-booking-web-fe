@@ -1,6 +1,7 @@
 import { HttpClient, provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
+import { provideRouter, Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { vi } from 'vitest';
 import { authInterceptor } from '@core/interceptors/auth.interceptor';
@@ -17,6 +18,7 @@ describe('authInterceptor — Luồng Refresh Token tự động', () => {
     localStorage.clear();
     TestBed.configureTestingModule({
       providers: [
+        provideRouter([]),
         provideHttpClient(withInterceptors([authInterceptor])),
         provideHttpClientTesting(),
       ],
@@ -126,10 +128,12 @@ describe('authInterceptor — Luồng Refresh Token tự động', () => {
     expect(await p2).toEqual({ ok: 2 });
   });
 
-  it('xóa phiên đăng nhập khi refresh token thất bại', async () => {
+  it('xóa phiên đăng nhập và buộc về /login khi refresh token thất bại', async () => {
     tokenService.setToken('expired-access');
     tokenService.setRefreshToken('revoked-refresh');
-    const clearSpy = vi.spyOn(authService, 'clearSession');
+    const router = TestBed.inject(Router);
+    const navSpy = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+    const forceLogoutSpy = vi.spyOn(authService, 'forceLogout');
 
     const p = firstValueFrom(http.get('/api/bookings'));
 
@@ -140,8 +144,28 @@ describe('authInterceptor — Luồng Refresh Token tự động', () => {
     refreshReq.flush({ code: 1002, message: 'Phiên đăng nhập hết hạn' }, { status: 401, statusText: 'Unauthorized' });
 
     await expect(p).rejects.toThrow();
-    expect(clearSpy).toHaveBeenCalled();
+    expect(forceLogoutSpy).toHaveBeenCalled();
+    expect(navSpy).toHaveBeenCalledWith(['/login'], expect.anything());
     expect(tokenService.getToken()).toBeNull();
     expect(tokenService.getRefreshToken()).toBeNull();
+  });
+
+  it('buộc đăng xuất ngay về /login khi nhận mã 1008 ACCOUNT_INACTIVE (không thử refresh)', async () => {
+    tokenService.setToken('valid-access');
+    tokenService.setRefreshToken('valid-refresh');
+    const router = TestBed.inject(Router);
+    const navSpy = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+
+    const p = firstValueFrom(http.get('/api/profile'));
+    const req = httpMock.expectOne('/api/profile');
+    req.flush(
+      { code: 1008, message: 'Tài khoản đã bị vô hiệu hóa' },
+      { status: 403, statusText: 'Forbidden' },
+    );
+
+    await expect(p).rejects.toThrow('Tài khoản đã bị vô hiệu hóa');
+    httpMock.expectNone((r) => r.url.endsWith('/auth/refresh'));
+    expect(navSpy).toHaveBeenCalledWith(['/login'], expect.anything());
+    expect(tokenService.getToken()).toBeNull();
   });
 });

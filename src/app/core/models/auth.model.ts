@@ -1,7 +1,8 @@
 /** Kiểu dữ liệu cho module Authentication — API Design v0.1 mục 2.1, 2.2. */
 
 export type UserStatus = 'ACTIVE' | 'INACTIVE';
-export type RoleName = 'CUSTOMER' | 'STAFF' | 'ADMIN';
+/** Tên vai trò — hỗ trợ 3 role hệ thống (CUSTOMER/STAFF/ADMIN) và các role tùy biến. */
+export type RoleName = string;
 
 /** Thông tin user trả về từ Backend (không bao giờ chứa password_hash). */
 export interface User {

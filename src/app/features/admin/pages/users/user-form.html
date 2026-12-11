@@ -96,19 +96,32 @@
           }
         </div>
 
-        <div class="field">
-          <label for="u-role">Vai trò <span class="req">*</span></label>
-          <select
-            id="u-role"
-            name="role"
-            [ngModel]="draft().role"
-            (ngModelChange)="setDraft('role', $event)"
-          >
-            <option value="CUSTOMER">Khách hàng</option>
-            <option value="STAFF">Nhân viên vận hành</option>
-            <option value="ADMIN">Quản trị viên</option>
-          </select>
-          <span class="hint">Mỗi tài khoản giữ một vai trò (BR-RBAC-02)</span>
+        <div class="field field--full" [class.field--error]="fieldError('roles')">
+          <label>Vai trò <span class="req">*</span></label>
+          <div class="flex flex-wrap gap-2 mt-1">
+            @for (r of availableRoles(); track r.id) {
+              <label
+                class="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 cursor-pointer text-sm"
+                [class.opacity-50]="r.is_active === false && !hasSelectedRole(r.name)"
+              >
+                <input
+                  type="checkbox"
+                  [checked]="hasSelectedRole(r.name)"
+                  [disabled]="r.is_active === false && !hasSelectedRole(r.name)"
+                  (change)="toggleRole(r.name)"
+                />
+                <span class="font-medium">{{ r.name }}</span>
+                @if (r.is_active === false) {
+                  <span class="text-xs text-rose-600">(Đã khóa)</span>
+                }
+              </label>
+            }
+          </div>
+          @if (fieldError('roles'); as msg) {
+            <span class="field__err">{{ msg }}</span>
+          } @else {
+            <span class="hint">Một tài khoản có thể giữ nhiều vai trò; quyền hiệu lực là hợp quyền các vai trò đang mở</span>
+          }
         </div>
 
         <div class="field field--full">

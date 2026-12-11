@@ -402,8 +402,12 @@ export class UserDetail {
     const roles = this.user()?.roles ?? ['CUSTOMER'];
     const items: string[] = [];
     for (const r of roles) {
-      const meta = ROLE_SUMMARIES[r] ?? ROLE_SUMMARIES.CUSTOMER;
-      items.push(...meta.permissions);
+      const meta = ROLE_SUMMARIES[r];
+      if (meta) {
+        items.push(...meta.permissions);
+      } else {
+        items.push(`Quyền theo vai trò tùy biến: ${r}`);
+      }
     }
     return Array.from(new Set(items));
   });
@@ -449,8 +453,14 @@ export class UserDetail {
       });
   }
 
-  protected roleMeta(role: RoleName) {
-    return ROLE_SUMMARIES[role] ?? ROLE_SUMMARIES.CUSTOMER;
+  protected roleMeta(role: RoleName): { label: string; tone: BadgeTone; permissions: string[] } {
+    return (
+      ROLE_SUMMARIES[role] ?? {
+        label: role,
+        tone: 'info',
+        permissions: [`Quyền theo vai trò tùy biến: ${role}`],
+      }
+    );
   }
 
   protected openBooking(bookingId: number): void {
