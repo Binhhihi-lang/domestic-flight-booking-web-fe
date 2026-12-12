@@ -1,10 +1,11 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { MatIconModule } from '@angular/material/icon';
 import { MatDialog } from '@angular/material/dialog';
 import { firstValueFrom } from 'rxjs';
 import { AuthService } from '@core/services/auth.service';
 import { ConfirmDialog } from '@shared/components/confirm-dialog/confirm-dialog';
+import { UserAvatar } from '@shared/ui/user-avatar/user-avatar';
 
 interface AccountLink {
   path: string;
@@ -19,7 +20,7 @@ interface AccountLink {
 @Component({
   selector: 'app-account-layout',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, MatIconModule],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, MatIconModule, UserAvatar],
   templateUrl: './account-layout.html',
   styleUrl: './account-layout.css',
 })
@@ -37,17 +38,6 @@ export class AccountLayout {
     { path: '/account/profile', label: 'Hồ sơ cá nhân', icon: 'person' },
     { path: '/account/security', label: 'Đổi mật khẩu', icon: 'lock' },
   ];
-
-  protected readonly initials = computed(() => {
-    const name = this.authService.currentUser()?.full_name ?? '';
-    const parts = name.trim().split(/\s+/).filter(Boolean);
-    if (parts.length === 0) {
-      return '?';
-    }
-    const first = parts[0][0] ?? '';
-    const last = parts.length > 1 ? (parts[parts.length - 1][0] ?? '') : '';
-    return (first + last).toUpperCase();
-  });
 
   protected async logout(): Promise<void> {
     if (this.loggingOut()) {

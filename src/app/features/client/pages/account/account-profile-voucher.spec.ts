@@ -47,6 +47,7 @@ describe('Cluster 4B — AccountProfile & VoucherDetailPage', () => {
                 },
               }),
             updateProfile: vi.fn().mockReturnValue(of({ code: 1000, message: 'OK', data: {} })),
+            updateCurrentUser: vi.fn(),
           },
         },
         {
@@ -68,10 +69,13 @@ describe('Cluster 4B — AccountProfile & VoucherDetailPage', () => {
     fixture.detectChanges();
 
     expect(uploadSpy).toHaveBeenCalledWith(file);
+    expect(TestBed.inject(AuthService).updateCurrentUser).toHaveBeenCalledWith({
+      avatar_url: 'https://cdn.vinafly.vn/avatars/u1.png',
+    });
     const avatarText = fixture.nativeElement.querySelector('#pf-avatar') as HTMLInputElement;
     expect(avatarText.value).toBe('https://cdn.vinafly.vn/avatars/u1.png');
 
-    // Bấm Hủy thay đổi → khôi phục giá trị gốc
+    // Ảnh đã được server lưu ngay khi upload nên Hủy thay đổi giữ nguyên ảnh mới
     const cancelBtn = [...fixture.nativeElement.querySelectorAll('button')].find((b: HTMLButtonElement) =>
       b.textContent?.includes('Hủy thay đổi'),
     ) as HTMLButtonElement;
@@ -80,7 +84,7 @@ describe('Cluster 4B — AccountProfile & VoucherDetailPage', () => {
     fixture.detectChanges();
     await fixture.whenStable();
     fixture.detectChanges();
-    expect(avatarText.value).toBe('');
+    expect(avatarText.value).toBe('https://cdn.vinafly.vn/avatars/u1.png');
   });
 
   it('VoucherDetailPage hiển thị mã voucher, mức giảm định dạng đ và fallback khi getById lỗi', async () => {

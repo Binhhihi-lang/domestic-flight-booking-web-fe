@@ -664,6 +664,8 @@ export class BookingLookup implements OnInit {
         return 'Đã hủy';
       case 'EXPIRED':
         return 'Hết hạn giữ chỗ';
+      case 'DRAFT':
+        return 'Bản nháp';
     }
   }
 
@@ -676,6 +678,8 @@ export class BookingLookup implements OnInit {
       case 'CANCELLED':
         return 'danger';
       case 'EXPIRED':
+        return 'neutral';
+      case 'DRAFT':
         return 'neutral';
     }
   }

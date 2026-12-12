@@ -3,7 +3,7 @@
  * Khớp 100% với Backend DTOs (snake_case qua Jackson SNAKE_CASE).
  */
 
-export type BookingStatus = 'PENDING_PAYMENT' | 'CONFIRMED' | 'CANCELLED' | 'EXPIRED';
+export type BookingStatus = 'DRAFT' | 'PENDING_PAYMENT' | 'CONFIRMED' | 'CANCELLED' | 'EXPIRED';
 export type TripType = 'ONE_WAY' | 'ROUND_TRIP';
 export type PaymentMethod = 'VNPAY' | 'BANK_TRANSFER' | 'VIETQR' | 'PAYOS';
 
@@ -121,7 +121,7 @@ export interface BookingDetail {
   baggage_amount: number;
   total_amount: number;
   currency: string;
-  payment_expires_at: string;
+  payment_expires_at: string | null;
   /** Số giây còn lại do server tính — dùng cho đồng hồ đếm ngược, tránh lệch múi giờ. */
   payment_expires_in_seconds?: number | null;
   cancelled_at: string | null;
@@ -271,7 +271,7 @@ export interface BookingSummary {
   baggage_amount: number;
   total_amount: number;
   currency: string;
-  payment_expires_at: string;
+  payment_expires_at: string | null;
   /** Số giây còn lại do server tính — dùng cho đồng hồ đếm ngược, tránh lệch múi giờ. */
   payment_expires_in_seconds?: number | null;
   cancelled_at: string | null;

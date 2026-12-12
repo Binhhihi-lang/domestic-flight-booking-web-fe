@@ -70,7 +70,12 @@
         [matTooltip]="collapsed() ? (authService.currentUser()?.full_name ?? '') + ' · ' + roleLabel() : ''"
         matTooltipPosition="right"
       >
-        <span class="adm-who__avatar" aria-hidden="true">{{ initials() }}</span>
+        <app-user-avatar
+          class="adm-who__avatar"
+          aria-hidden="true"
+          [name]="authService.currentUser()?.full_name ?? ''"
+          [src]="authService.currentUser()?.avatar_url"
+        />
         @if (!collapsed()) {
         <span class="adm-who__txt">
           <b>{{ authService.currentUser()?.full_name || 'Tài khoản vận hành' }}</b>
@@ -125,7 +130,12 @@
       <app-notification-bell />
 
       <button class="header__user" type="button" [matMenuTriggerFor]="accountMenu" aria-label="Menu tài khoản">
-        <span class="avatar" aria-hidden="true">{{ initials() }}</span>
+        <app-user-avatar
+          class="avatar"
+          aria-hidden="true"
+          [name]="authService.currentUser()?.full_name ?? ''"
+          [src]="authService.currentUser()?.avatar_url"
+        />
         <span class="header__meta">
           <span class="header__name">{{ authService.currentUser()?.full_name }}</span>
           <span class="header__role">{{ roleLabel() }}</span>

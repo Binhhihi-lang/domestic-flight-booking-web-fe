@@ -1088,8 +1088,8 @@ export class BookingSeats {
           this.loading.set(false);
           return;
         }
-        if (b.status !== 'PENDING_PAYMENT') {
-          // Chỉ đơn đang chờ thanh toán mới được đổi ghế.
+        if (b.status !== 'PENDING_PAYMENT' && b.status !== 'DRAFT') {
+          // Chỉ bản nháp hoặc đơn đang chờ thanh toán mới được chọn/đổi ghế.
           this.router.navigate(['/account/bookings', b.id]);
           return;
         }

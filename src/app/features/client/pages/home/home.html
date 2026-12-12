@@ -38,28 +38,53 @@
       Xem tất cả <mat-icon>arrow_forward</mat-icon>
     </a>
   </div>
-  <div class="route-grid">
-    @for (route of routes; track route.name) {
-      <article
-        class="route"
-        (click)="goRoute(route)"
-        tabindex="0"
-        (keydown.enter)="goRoute(route)"
-      >
-        <div class="route__media">
-          <img class="route__img" [src]="route.image" [alt]="route.alt" loading="lazy" />
-        </div>
-        <div class="route__bd">
-          <div class="route__nm">{{ route.name }}</div>
-          <div class="route__al">{{ route.meta }}</div>
-          <div class="route__pr">
-            <span>từ</span>
-            <b class="tabular">{{ route.price }}đ</b>
+  @if (routesLoading()) {
+    <div class="route-grid">
+      @for (i of [1, 2, 3, 4]; track i) {
+        <article class="route route--skeleton">
+          <div class="route__media">
+            <app-skeleton-block height="150px" />
           </div>
-        </div>
-      </article>
-    }
-  </div>
+          <div class="route__bd">
+            <app-skeleton-block width="70%" height="16px" />
+            <div style="height: 9px"></div>
+            <app-skeleton-block width="90%" height="12px" />
+          </div>
+        </article>
+      }
+    </div>
+  } @else if (routes().length === 0) {
+    <app-app-card>
+      <app-empty-state
+        icon="flight"
+        message="Chưa có tuyến bay đang mở bán"
+        hint="Giá và tuyến sẽ tự cập nhật khi mở bán chuyến mới"
+      />
+    </app-app-card>
+  } @else {
+    <div class="route-grid">
+      @for (route of routes(); track route.fromCode + '-' + route.toCode) {
+        <article
+          class="route"
+          (click)="goRoute(route)"
+          tabindex="0"
+          (keydown.enter)="goRoute(route)"
+        >
+          <div class="route__media">
+            <img class="route__img" [src]="route.image" [alt]="route.alt" loading="lazy" />
+          </div>
+          <div class="route__bd">
+            <div class="route__nm">{{ route.name }}</div>
+            <div class="route__al">{{ route.meta }}</div>
+            <div class="route__pr">
+              <span>từ</span>
+              <b class="tabular">{{ route.price }}đ</b>
+            </div>
+          </div>
+        </article>
+      }
+    </div>
+  }
 </section>
 
 <!-- ===== Ưu đãi ===== -->

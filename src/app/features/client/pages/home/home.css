@@ -353,12 +353,14 @@
 }
 
 .promo--skeleton,
-.news--skeleton {
+.news--skeleton,
+.route--skeleton {
   pointer-events: none;
 }
 
 .promo--skeleton:hover,
-.news--skeleton:hover {
+.news--skeleton:hover,
+.route--skeleton:hover {
   transform: none;
   box-shadow: var(--shadow-sm);
 }
