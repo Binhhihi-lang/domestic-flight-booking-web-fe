@@ -96,6 +96,16 @@
                   <div class="seg__city">{{ seg.arrival_city_name }}</div>
                 </div>
               </div>
+              @if (seg.promotion_code && seg.promotion_discount_amount > 0) {
+                <div class="seg__rule seg__rule--promo" data-testid="segment-promotion">
+                  <mat-icon>local_offer</mat-icon>
+                  <span>
+                    <b>Khuyến mãi:</b> {{ seg.promotion_code }} ·
+                    {{ seg.promotion_name || seg.promotion_code }} — giảm
+                    {{ formatVnd(seg.promotion_discount_amount) }}
+                  </span>
+                </div>
+              }
               @if (seg.fare_rule) {
                 <div class="seg__rule">
                   <mat-icon>info</mat-icon>

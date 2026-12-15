@@ -14,6 +14,7 @@ import { catchError, of } from 'rxjs';
 import { BookingDetail, PaymentMethod, PaymentTransaction } from '@core/models/booking.model';
 import { BookingFlowService } from '@core/services/booking-flow.service';
 import { CheckoutService } from '@core/services/checkout.service';
+import { appliedPromotions } from '@core/utils/applied-promotions';
 import { environment } from '@env/environment';
 
 /**
@@ -70,6 +71,9 @@ export class BookingPayment implements OnInit, OnDestroy {
 
   protected readonly isExpired = computed(() => this.remainingSeconds() <= 0);
 
+  /** Khuyến mãi tự động đã áp theo từng chặng — hiển thị mã/tên để khách theo dõi. */
+  protected readonly promotionCards = computed(() => appliedPromotions(this.booking()?.segments));
+
   private countdownTimer: ReturnType<typeof setInterval> | null = null;
   private syncTimer: ReturnType<typeof setInterval> | null = null;
 
@@ -111,6 +115,15 @@ export class BookingPayment implements OnInit, OnDestroy {
       .pipe(catchError(() => of(null)))
       .subscribe((res) => {
         if (res?.data) {
+          // Bản nháp chưa xác nhận giữ chỗ chưa bước vào thời gian thanh toán:
+          // đưa khách về bước xem lại để bấm "Giữ chỗ và thanh toán" đúng thứ tự.
+          if (res.data.status === 'DRAFT'
+              || (res.data.status === 'PENDING_PAYMENT' && !res.data.payment_expires_at)) {
+            void this.router.navigate(['/booking/review'], {
+              queryParams: { bookingId: this.bookingId() },
+            });
+            return;
+          }
           this.booking.set(res.data);
           this.initCountdown(res.data.payment_expires_in_seconds, res.data.payment_expires_at);
         } else {

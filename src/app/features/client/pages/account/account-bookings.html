@@ -15,6 +15,48 @@
     </div>
   </header>
 
+  @if (!loading() && drafts().length > 0) {
+    <section class="mb-draft" aria-label="Đơn đang làm dở">
+      <div class="mb-draft__head">
+        <span class="mb-draft__icon"><mat-icon aria-hidden="true">edit_note</mat-icon></span>
+        <div>
+          <h2>Đơn đang làm dở</h2>
+          <p>Đơn nháp được lưu trong 24 giờ. Bấm tiếp tục để chọn lại ghế và hoàn tất thanh toán.</p>
+        </div>
+      </div>
+
+      @for (b of drafts(); track b.id) {
+        <article class="mb-draft__card">
+          <div class="mb-draft__main">
+            <strong class="tabular">{{ b.order_code || ('DH-' + b.id) }}</strong>
+            <span class="mb-muted">
+              {{ b.passenger_count ?? b.passengers?.length ?? 0 }} hành khách · Đặt lúc
+              {{ formatDateTime(b.created_at) }}
+            </span>
+            @if (b.segments[0]; as seg) {
+              <span class="mb-draft__route">
+                <mat-icon aria-hidden="true">flight_takeoff</mat-icon>
+                {{ seg.departure_airport_code }} → {{ seg.arrival_airport_code }} ·
+                {{ formatDate(seg.scheduled_departure) }} · {{ formatTime(seg.scheduled_departure) }}
+              </span>
+            }
+          </div>
+
+          <div class="mb-draft__side">
+            <div class="mb-draft__total">
+              <span class="mb-muted">Tạm tính</span>
+              <strong class="tabular">{{ formatMoney(b.total_amount) }}</strong>
+            </div>
+            <app-app-button size="sm" variant="primary" (clicked)="continueDraft(b)">
+              <mat-icon aria-hidden="true">arrow_forward</mat-icon>
+              Tiếp tục đặt vé
+            </app-app-button>
+          </div>
+        </article>
+      }
+    </section>
+  }
+
   <div class="mb-tabs" role="tablist" aria-label="Lọc theo trạng thái đơn">
     @for (t of tabs; track t.key) {
       <button

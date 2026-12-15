@@ -504,6 +504,9 @@ export class MockRegistry {
     }
 
     // Checkout, Payment, E-Ticket (Cụm B6) & Quản lý đặt chỗ Khách / Admin (Cụm DA3).
+    if (path === '/api/public/flights/popular-routes' && m === 'GET') {
+      return this.popularRoutes(url);
+    }
     if (path === '/api/public/flights/search' && m === 'GET') {
       return this.searchPublicFlights(url);
     }
@@ -1939,6 +1942,75 @@ export class MockRegistry {
     this.mockBooking = created;
     this.mockBookingsList.unshift(created);
     return ok(created, 'Tạo đơn đặt vé thành công');
+  }
+
+  /**
+   * Tuyến bay phổ biến — tổng hợp từ chuyến đang mở bán và dòng giá hiện có.
+   * Mock bỏ qua bộ lọc ngày (dữ liệu mẫu đã cố định) để luôn có dữ liệu hiển thị.
+   */
+  private popularRoutes(url: string): unknown {
+    const params = readParams(url);
+    const limit = Math.max(1, Math.min(20, Number(params.get('limit') ?? 4)));
+
+    const groups = new Map<
+      string,
+      {
+        departure_airport_code: string;
+        departure_city_name: string;
+        arrival_airport_code: string;
+        arrival_city_name: string;
+        image_url: string | null;
+        lowest_adult_price: number;
+        flight_count: number;
+        duration_minutes: number | null;
+        airlines: Set<number>;
+      }
+    >();
+
+    for (const flight of this.aliveFlights()) {
+      if (flight.sales_status !== 'OPEN' || flight.operation_status === 'CANCELLED') continue;
+
+      const prices = this.flightFares
+        .filter((fare) => fare.flight_id === flight.id)
+        .map((fare) => Number(fare.adult_price ?? fare.base_fare + fare.tax_fee))
+        .filter((price) => Number.isFinite(price) && price > 0);
+      if (prices.length === 0) continue;
+
+      const key = `${flight.departure_airport.airport_code}-${flight.arrival_airport.airport_code}`;
+      const minPrice = Math.min(...prices);
+      const existing = groups.get(key);
+      if (existing) {
+        existing.flight_count += 1;
+        existing.lowest_adult_price = Math.min(existing.lowest_adult_price, minPrice);
+        existing.duration_minutes = Math.min(
+          existing.duration_minutes ?? flight.duration_minutes,
+          flight.duration_minutes,
+        );
+        existing.airlines.add(flight.airline.id);
+      } else {
+        groups.set(key, {
+          departure_airport_code: flight.departure_airport.airport_code,
+          departure_city_name: flight.departure_airport.city?.city_name ?? '',
+          arrival_airport_code: flight.arrival_airport.airport_code,
+          arrival_city_name: flight.arrival_airport.city?.city_name ?? '',
+          image_url: flight.arrival_airport.city?.image_url ?? null,
+          lowest_adult_price: minPrice,
+          flight_count: 1,
+          duration_minutes: flight.duration_minutes,
+          airlines: new Set([flight.airline.id]),
+        });
+      }
+    }
+
+    const items = [...groups.values()]
+      .map(({ airlines, ...route }) => ({ ...route, airline_count: airlines.size }))
+      .sort(
+        (a, b) =>
+          b.flight_count - a.flight_count || a.lowest_adult_price - b.lowest_adult_price,
+      )
+      .slice(0, limit);
+
+    return ok(items);
   }
 
   private searchPublicFlights(url: string): unknown {

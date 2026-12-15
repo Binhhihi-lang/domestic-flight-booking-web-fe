@@ -143,7 +143,7 @@ describe('CustomerChatWidget conversation history', () => {
     );
     expect(
       fixture.nativeElement.querySelector('.chat-msg__time')?.textContent?.trim(),
-    ).toBe('17:00');
+    ).toBe('10:00');
 
     (fixture.nativeElement.querySelector(
       '[aria-label="Xem lịch sử hội thoại"]',

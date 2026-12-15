@@ -374,6 +374,14 @@
   flex: 0 0 auto;
 }
 
+.seg__rule--promo mat-icon {
+  color: var(--color-success);
+}
+
+.seg__rule--promo {
+  color: var(--color-success);
+}
+
 /* Structured Passenger Table */
 .table-wrap {
   width: 100%;

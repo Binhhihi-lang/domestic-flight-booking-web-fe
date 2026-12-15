@@ -9,6 +9,7 @@ import { UserVoucher } from '@core/models/user-voucher.model';
 import { BookingFlowService } from '@core/services/booking-flow.service';
 import { CheckoutService } from '@core/services/checkout.service';
 import { UserVoucherService } from '@core/services/catalog.service';
+import { appliedPromotions } from '@core/utils/applied-promotions';
 import { environment } from '@env/environment';
 
 export interface VoucherCardOption {
@@ -112,6 +113,9 @@ export class BookingReview implements OnInit {
       };
     });
   });
+
+  /** Khuyến mãi tự động đã áp theo từng chặng — giúp khách đối chiếu mã/tên chương trình. */
+  protected readonly promotionCards = computed(() => appliedPromotions(this.booking()?.segments));
 
   ngOnInit(): void {
     const rawParam =
@@ -246,18 +250,31 @@ export class BookingReview implements OnInit {
       this.router.navigate(['/booking/payment'], { queryParams: { bookingId: current.id } });
     };
 
-    if (actions.length === 0) {
-      goToPayment();
-      return;
-    }
-
     this.holding.set(true);
-    forkJoin(actions).subscribe({
-      next: goToPayment,
+    // Bắt đầu cửa sổ 15 phút TRƯỚC khi giữ ghế: đơn không chọn ghế vẫn có hạn thanh toán,
+    // các lượt giữ ghế sau đó kế thừa đúng mốc hết hạn này (backend idempotent).
+    this.bookingFlow.startCheckout(current.id).subscribe({
+      next: () => {
+        if (actions.length === 0) {
+          goToPayment();
+          return;
+        }
+        forkJoin(actions).subscribe({
+          next: goToPayment,
+          error: (err: Error) => {
+            this.holding.set(false);
+            this.snackBar.open(
+              err.message || 'Không giữ được ghế đã chọn. Vui lòng đổi ghế khác.',
+              'Đóng',
+              { duration: 5000 },
+            );
+          },
+        });
+      },
       error: (err: Error) => {
         this.holding.set(false);
         this.snackBar.open(
-          err.message || 'Không giữ được ghế đã chọn. Vui lòng đổi ghế khác.',
+          err.message || 'Không bắt đầu được giữ chỗ và thanh toán. Vui lòng thử lại.',
           'Đóng',
           { duration: 5000 },
         );

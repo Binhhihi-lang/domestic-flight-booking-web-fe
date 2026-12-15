@@ -176,13 +176,18 @@ export class AuthService {
     );
   }
 
-  private patchCurrentUser(user: User): void {
+  /** Cập nhật ngay một phần hồ sơ vào phiên hiện tại (vd. avatar vừa upload) để header đổi theo. */
+  updateCurrentUser(patch: Partial<User>): void {
     const current = this.currentUserSignal();
     if (!current) {
       return;
     }
-    const merged: AuthenticatedUser = { ...current, ...user };
+    const merged: AuthenticatedUser = { ...current, ...patch };
     this.tokenService.setUser(merged);
     this.currentUserSignal.set(merged);
+  }
+
+  private patchCurrentUser(user: User): void {
+    this.updateCurrentUser(user);
   }
 }

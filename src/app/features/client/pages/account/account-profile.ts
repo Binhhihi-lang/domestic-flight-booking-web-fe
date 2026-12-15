@@ -133,6 +133,9 @@ export class AccountProfile {
           return;
         }
         this.setField('avatar_url', uploadedUrl);
+        // Server đã lưu avatar ngay khi upload; coi đây là mốc mới để "Hủy thay đổi" không kéo ảnh cũ trở lại.
+        this.initialDraft.update((init) => ({ ...init, avatar_url: uploadedUrl }));
+        this.authService.updateCurrentUser({ avatar_url: uploadedUrl });
         this.notify(res.message || 'Tải ảnh đại diện thành công');
       },
       error: (err: Error) => {

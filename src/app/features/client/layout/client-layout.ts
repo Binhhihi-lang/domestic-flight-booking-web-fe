@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { MatIconModule } from '@angular/material/icon';
 import { MatMenuModule } from '@angular/material/menu';
@@ -9,6 +9,7 @@ import { BrandLogo } from '@shared/components/brand-logo/brand-logo';
 import { NotificationBell } from '@shared/components/notification-bell/notification-bell';
 import { ConfirmDialog } from '@shared/components/confirm-dialog/confirm-dialog';
 import { CustomerChatWidget } from '@features/client/components/customer-chat-widget/customer-chat-widget';
+import { UserAvatar } from '@shared/ui/user-avatar/user-avatar';
 
 /**
  * Khung trang khách hàng — đồng bộ prototype `customer.html`:
@@ -27,6 +28,7 @@ import { CustomerChatWidget } from '@features/client/components/customer-chat-wi
     BrandLogo,
     NotificationBell,
     CustomerChatWidget,
+    UserAvatar,
   ],
   templateUrl: './client-layout.html',
   styleUrl: './client-layout.css',
@@ -37,18 +39,6 @@ export class ClientLayout {
   private readonly dialog = inject(MatDialog);
 
   protected readonly menuOpen = signal(false);
-
-  /** Chữ viết tắt cho avatar — "Nguyễn Minh Anh" → "NA". */
-  protected readonly initials = computed(() => {
-    const name = this.authService.currentUser()?.full_name ?? '';
-    const parts = name.trim().split(/\s+/).filter(Boolean);
-    if (parts.length === 0) {
-      return '?';
-    }
-    const first = parts[0][0] ?? '';
-    const last = parts.length > 1 ? (parts[parts.length - 1][0] ?? '') : '';
-    return (first + last).toUpperCase();
-  });
 
   protected async logout(): Promise<void> {
     const ref = this.dialog.open(ConfirmDialog, {

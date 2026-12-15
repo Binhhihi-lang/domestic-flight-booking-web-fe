@@ -10,7 +10,7 @@ import { Router, RouterLink } from '@angular/router';
 import { MatDialog } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
 import { MatSnackBar } from '@angular/material/snack-bar';
-import { firstValueFrom } from 'rxjs';
+import { firstValueFrom, forkJoin, of, catchError } from 'rxjs';
 import { BookingSegmentSummary, BookingStatus, BookingSummary } from '@core/models/booking.model';
 import { BookingFlowService } from '@core/services/booking-flow.service';
 import { ConfirmDialog } from '@shared/components/confirm-dialog/confirm-dialog';
@@ -51,11 +51,13 @@ export class AccountBookings implements OnDestroy {
   protected readonly activeStatus = signal<BookingStatus | ''>('');
   protected readonly loading = signal(true);
   protected readonly allBookings = signal<BookingSummary[]>([]);
+  protected readonly drafts = signal<BookingSummary[]>([]);
 
   protected readonly tabCounts = computed<Record<BookingStatus | '', number>>(() => {
     const all = this.allBookings();
     return {
       '': all.length,
+      DRAFT: 0,
       PENDING_PAYMENT: all.filter((b) => b.status === 'PENDING_PAYMENT').length,
       CONFIRMED: all.filter((b) => b.status === 'CONFIRMED').length,
       CANCELLED: all.filter((b) => b.status === 'CANCELLED').length,
@@ -105,6 +107,11 @@ export class AccountBookings implements OnDestroy {
     this.router.navigate(['/booking/seats'], { queryParams: { bookingId: b.id } });
   }
 
+  /** Đơn nháp chưa giữ ghế: mở lại bước chọn ghế để dựng lại phiên rồi mới sang xem lại đơn. */
+  protected continueDraft(b: BookingSummary): void {
+    this.router.navigate(['/booking/seats'], { queryParams: { bookingId: b.id } });
+  }
+
   protected async cancelPending(b: BookingSummary): Promise<void> {
     const ref = this.dialog.open(ConfirmDialog, {
       data: {
@@ -136,9 +143,13 @@ export class AccountBookings implements OnDestroy {
 
   private load(): void {
     this.loading.set(true);
-    this.bookingFlow.listMyBookings('').subscribe({
-      next: (res) => {
-        const items = [...(res.data?.items ?? [])].sort((a, b) => {
+    forkJoin({
+      all: this.bookingFlow.listMyBookings(''),
+      // Bản nháp bị ẩn khỏi danh sách mặc định nên phải hỏi riêng để hiện mục "Đơn đang làm dở".
+      drafts: this.bookingFlow.listMyBookings('DRAFT').pipe(catchError(() => of(null))),
+    }).subscribe({
+      next: ({ all, drafts }) => {
+        const items = [...(all.data?.items ?? [])].sort((a, b) => {
           const tA = new Date(a.created_at).getTime();
           const tB = new Date(b.created_at).getTime();
           if (!Number.isNaN(tA) && !Number.isNaN(tB) && tA !== tB) {
@@ -146,7 +157,11 @@ export class AccountBookings implements OnDestroy {
           }
           return (b.id ?? 0) - (a.id ?? 0);
         });
+        const draftItems = [...(drafts?.data?.items ?? [])]
+          .filter((b) => b.status === 'DRAFT')
+          .sort((a, b) => (b.id ?? 0) - (a.id ?? 0));
         this.allBookings.set(items);
+        this.drafts.set(draftItems);
         this.loadedAt = perfNow();
         this.nowTick.set(perfNow());
         this.loading.set(false);
@@ -158,6 +173,7 @@ export class AccountBookings implements OnDestroy {
   protected statusLabel(s: BookingStatus): string {
     if (s === 'CONFIRMED') return 'Đã xác nhận';
     if (s === 'PENDING_PAYMENT') return 'Chờ thanh toán';
+    if (s === 'DRAFT') return 'Bản nháp';
     if (s === 'CANCELLED') return 'Đã hủy';
     return 'Hết hạn';
   }

@@ -513,6 +513,42 @@
   color: var(--color-ink-muted);
 }
 
+.applied-box {
+  margin-top: var(--sp-md);
+  padding-top: var(--sp-md);
+  border-top: 1px solid var(--color-border-soft);
+}
+
+.applied-box h3 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 var(--sp-sm);
+  font-size: var(--text-small);
+  font-weight: 700;
+  color: var(--color-ink);
+}
+
+.applied-box h3 mat-icon {
+  font-size: 18px;
+  width: 18px;
+  height: 18px;
+  color: var(--color-success);
+}
+
+.applied-box__row {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--sp-sm);
+  padding: 4px 0;
+  font-size: var(--text-caption);
+  color: var(--color-ink);
+}
+
+.applied-box__row small {
+  color: var(--color-ink-muted);
+}
+
 .price-rows {
   margin: var(--sp-md) 0 0;
   padding-top: var(--sp-md);

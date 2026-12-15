@@ -10,13 +10,12 @@
     <!-- ===== Menu tài khoản ===== -->
     <aside class="acct__nav" aria-label="Điều hướng tài khoản">
       <div class="acct__me">
-        <div class="acct__av">
-          @if (authService.currentUser()?.avatar_url; as av) {
-          <img [src]="av" [alt]="authService.currentUser()?.full_name || 'Ảnh đại diện'" />
-          } @else {
-          <span>{{ initials() }}</span>
-          }
-        </div>
+        <app-user-avatar
+          class="acct__av"
+          aria-hidden="true"
+          [name]="authService.currentUser()?.full_name ?? ''"
+          [src]="authService.currentUser()?.avatar_url"
+        />
         <div class="acct__id">
           <div class="acct__nm">{{ authService.currentUser()?.full_name }}</div>
           <div class="acct__em">{{ authService.currentUser()?.email }}</div>

@@ -3,9 +3,11 @@ import { Router, RouterLink } from '@angular/router';
 import { MatIconModule } from '@angular/material/icon';
 import { Airline } from '@core/models/airline.model';
 import { NewsItem } from '@core/models/fleet-news.model';
+import { PopularRoute } from '@core/models/flight.model';
 import { Promotion } from '@core/models/promotion.model';
 import {
   PublicAirlineService,
+  PublicFlightRouteService,
   PublicNewsService,
   PublicPromotionService,
 } from '@core/services/public-catalog.service';
@@ -57,6 +59,7 @@ export class Home {
   private readonly newsService = inject(PublicNewsService);
   private readonly promotionService = inject(PublicPromotionService);
   private readonly airlineService = inject(PublicAirlineService);
+  private readonly flightRouteService = inject(PublicFlightRouteService);
 
   /** Hãng hàng không lấy từ API để logo cập nhật ở admin hiện ngay ra trang chủ. */
   protected readonly airlines = signal<Airline[]>([]);
@@ -69,6 +72,10 @@ export class Home {
   protected readonly promos = signal<PromoView[]>([]);
   protected readonly promosLoading = signal(true);
   protected readonly brokenPromoImages = signal<Set<number>>(new Set());
+
+  /** Tuyến bay phổ biến — giá lấy từ API, không hardcode. */
+  protected readonly routes = signal<RouteCard[]>([]);
+  protected readonly routesLoading = signal(true);
 
   protected markAirlineLogoBroken(id: number): void {
     this.brokenAirlineLogos.update((set) => {
@@ -108,6 +115,14 @@ export class Home {
         this.promosLoading.set(false);
       },
       error: () => this.promosLoading.set(false),
+    });
+
+    this.flightRouteService.list(4, 30).subscribe({
+      next: (res) => {
+        this.routes.set(res.data.map((r) => this.toRouteCard(r)));
+        this.routesLoading.set(false);
+      },
+      error: () => this.routesLoading.set(false),
     });
   }
 
@@ -159,44 +174,42 @@ export class Home {
 
   protected readonly subscribedEmail = signal<string | null>(null);
 
-  protected readonly routes: RouteCard[] = [
-    {
-      name: 'Hà Nội → Đà Nẵng',
-      fromCode: 'HAN',
-      toCode: 'DAD',
-      meta: 'Bay thẳng 1h25 · 4 hãng khai thác',
-      price: '890.000',
-      image: 'https://images.unsplash.com/photo-1589394815804-964ed0be2eb5?auto=format&fit=crop&w=800&q=80',
-      alt: 'Cầu Rồng và bờ sông Đà Nẵng về đêm',
-    },
-    {
-      name: 'Hà Nội → Phú Quốc',
-      fromCode: 'HAN',
-      toCode: 'PQC',
-      meta: 'Bay thẳng 2h05 · 3 hãng khai thác',
-      price: '1.590.000',
-      image: 'https://images.unsplash.com/photo-1528181304800-259b08848526?auto=format&fit=crop&w=800&q=80',
-      alt: 'Bãi biển Phú Quốc nhìn từ trên cao',
-    },
-    {
-      name: 'TP. Hồ Chí Minh → Hà Nội',
-      fromCode: 'SGN',
-      toCode: 'HAN',
-      meta: 'Bay thẳng 2h10 · 5 hãng khai thác',
-      price: '1.290.000',
-      image: 'https://images.unsplash.com/photo-1583417319070-4a69db38a482?auto=format&fit=crop&w=800&q=80',
-      alt: 'Hồ Hoàn Kiếm và phố cổ Hà Nội',
-    },
-    {
-      name: 'Hà Nội → Nha Trang',
-      fromCode: 'HAN',
-      toCode: 'CXR',
-      meta: 'Bay thẳng 1h50 · 4 hãng khai thác',
-      price: '1.090.000',
-      image: 'https://images.unsplash.com/photo-1559592413-7cec4d0cae2b?auto=format&fit=crop&w=800&q=80',
-      alt: 'Vịnh biển miền Trung nhìn từ trên cao',
-    },
-  ];
+  /** Ảnh dự phòng theo sân bay đến — chỉ là ảnh, giá luôn lấy từ API. */
+  private static readonly routeImages: Record<string, string> = {
+    DAD: 'https://images.unsplash.com/photo-1589394815804-964ed0be2eb5?auto=format&fit=crop&w=800&q=80',
+    PQC: 'https://images.unsplash.com/photo-1528181304800-259b08848526?auto=format&fit=crop&w=800&q=80',
+    HAN: 'https://images.unsplash.com/photo-1583417319070-4a69db38a482?auto=format&fit=crop&w=800&q=80',
+    CXR: 'https://images.unsplash.com/photo-1559592413-7cec4d0cae2b?auto=format&fit=crop&w=800&q=80',
+  };
+  private static readonly defaultRouteImage = Home.routeImages['DAD'];
+
+  private toRouteCard(route: PopularRoute): RouteCard {
+    const duration = Home.durationLabel(route.duration_minutes);
+    const meta = [
+      duration ? `Bay thẳng ${duration}` : 'Bay thẳng',
+      `${route.airline_count} hãng khai thác`,
+    ].join(' · ');
+
+    return {
+      name: `${route.departure_city_name} → ${route.arrival_city_name}`,
+      fromCode: route.departure_airport_code,
+      toCode: route.arrival_airport_code,
+      meta,
+      price: Home.money.format(route.lowest_adult_price),
+      image:
+        route.image_url?.trim() ||
+        Home.routeImages[route.arrival_airport_code] ||
+        Home.defaultRouteImage,
+      alt: route.arrival_city_name,
+    };
+  }
+
+  private static durationLabel(minutes: number | null): string | null {
+    if (minutes === null || minutes <= 0) return null;
+    const h = Math.floor(minutes / 60);
+    const m = minutes % 60;
+    return h > 0 ? `${h}h${String(m).padStart(2, '0')}` : `${m} phút`;
+  }
 
   protected readonly reasons = [
     {
