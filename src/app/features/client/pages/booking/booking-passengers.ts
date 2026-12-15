@@ -333,7 +333,7 @@ interface PassengerEditDraft {
           </p>
 
           <app-app-button variant="primary" [disabled]="submitting()" (clicked)="continueToReview()">
-            {{ submitting() ? 'Đang tạo đơn & giữ ghế...' : 'Tiếp tục xem lại đơn →' }}
+            {{ submitting() ? 'Đang tạo đơn...' : 'Tiếp tục xem lại đơn →' }}
           </app-app-button>
           <a routerLink="/booking/seats" class="bp-side__back">
             <mat-icon aria-hidden="true">arrow_back</mat-icon>

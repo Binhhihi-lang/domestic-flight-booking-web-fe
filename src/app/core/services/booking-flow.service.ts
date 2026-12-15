@@ -346,6 +346,14 @@ export class BookingFlowService {
     );
   }
 
+  /** Bắt đầu cửa sổ giữ chỗ & thanh toán 15 phút (bước xem lại → thanh toán). Idempotent. */
+  startCheckout(bookingId: number): Observable<ApiResponse<BookingDetail>> {
+    return this.http.post<ApiResponse<BookingDetail>>(
+      `${this.baseUrl}/bookings/${bookingId}/checkout`,
+      {},
+    );
+  }
+
   /** Nhả một lượt giữ ghế (dùng khi khách đổi ghế hoặc hủy chọn). */
   releaseSeatHold(
     bookingId: number,

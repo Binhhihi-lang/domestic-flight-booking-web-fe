@@ -203,6 +203,27 @@
               <span>Hành lý ký gửi</span>
               <b class="tabular">{{ formatVnd(b.baggage_amount) }}</b>
             </div>
+            @if (promotionCards().length > 0 || b.applied_voucher) {
+              <div class="applied-box" data-testid="applied-discounts">
+                <h4><mat-icon>local_offer</mat-icon> Khuyến mãi áp dụng</h4>
+                @for (p of promotionCards(); track p.key) {
+                  <div class="applied-box__row">
+                    <span>
+                      <b>{{ p.code }}</b> · {{ p.name }} <small>({{ p.legLabel }})</small>
+                    </span>
+                    <b class="tabular">−{{ formatVnd(p.discount) }}</b>
+                  </div>
+                }
+                @if (b.applied_voucher; as av) {
+                  <div class="applied-box__row">
+                    <span>
+                      <b>{{ av.voucher_code }}</b> · {{ av.voucher_name }} <small>(Voucher)</small>
+                    </span>
+                    <b class="tabular">−{{ formatVnd(av.discount_amount) }}</b>
+                  </div>
+                }
+              </div>
+            }
             @if (b.promotion_discount_amount > 0) {
               <div class="summary__row summary__row--discount">
                 <span>Khuyến mãi tự động</span>

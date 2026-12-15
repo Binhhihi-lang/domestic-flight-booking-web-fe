@@ -30,7 +30,12 @@
       @if (authService.isLoggedIn()) {
         <app-notification-bell />
         <button class="topbar__user" type="button" [matMenuTriggerFor]="accountMenu">
-          <span class="avatar">{{ initials() }}</span>
+          <app-user-avatar
+            class="avatar"
+            aria-hidden="true"
+            [name]="authService.currentUser()?.full_name ?? ''"
+            [src]="authService.currentUser()?.avatar_url"
+          />
           <span class="topbar__user-name">{{ authService.currentUser()?.full_name }}</span>
           <mat-icon>expand_more</mat-icon>
         </button>

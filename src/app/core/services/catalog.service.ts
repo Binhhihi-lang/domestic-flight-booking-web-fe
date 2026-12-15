@@ -8,6 +8,7 @@ import {
   AdminUser,
   AdminUserCreatePayload,
   AdminUserUpdatePayload,
+  UserStatus,
 } from '@core/models/auth.model';
 import {
   Aircraft,
@@ -19,7 +20,16 @@ import {
 } from '@core/models/fleet-news.model';
 import { Airport, City } from '@core/models/location.model';
 import { Promotion, Voucher } from '@core/models/promotion.model';
-import { Permission, Role } from '@core/models/rbac.model';
+import {
+  BulkUserRolesPayload,
+  CreateRolePayload,
+  Permission,
+  RbacAuditLog,
+  RbacBulkResult,
+  Role,
+  RoleDetail,
+  UpdateRolePayload,
+} from '@core/models/rbac.model';
 import { BaggageOption, FareClass, FareRule, PublicFareRule } from '@core/models/fare-baggage.model';
 import {
   UserVoucher,
@@ -158,6 +168,54 @@ export class RoleService extends BaseCrudService<Role> {
   constructor() {
     super('admin/roles');
   }
+
+  getDetail(id: number): Observable<ApiResponse<RoleDetail>> {
+    return this.http.get<ApiResponse<RoleDetail>>(`${this.baseUrl}/${id}`);
+  }
+
+  createRole(payload: CreateRolePayload): Observable<ApiResponse<RoleDetail>> {
+    return this.http.post<ApiResponse<RoleDetail>>(this.baseUrl, payload);
+  }
+
+  updateRole(id: number, payload: UpdateRolePayload): Observable<ApiResponse<RoleDetail>> {
+    return this.http.put<ApiResponse<RoleDetail>>(`${this.baseUrl}/${id}`, payload);
+  }
+
+  deleteRole(id: number): Observable<ApiResponse<null>> {
+    return this.http.delete<ApiResponse<null>>(`${this.baseUrl}/${id}`);
+  }
+
+  setPermissions(id: number, permissionIds: number[]): Observable<ApiResponse<RoleDetail>> {
+    return this.http.put<ApiResponse<RoleDetail>>(`${this.baseUrl}/${id}/permissions`, {
+      permission_ids: permissionIds,
+    });
+  }
+
+  setStatus(id: number, isActive: boolean): Observable<ApiResponse<Role>> {
+    return this.http.patch<ApiResponse<Role>>(`${this.baseUrl}/${id}/status`, {
+      is_active: isActive,
+    });
+  }
+
+  bulkSetStatus(ids: number[], isActive: boolean): Observable<ApiResponse<RbacBulkResult>> {
+    return this.http.patch<ApiResponse<RbacBulkResult>>(`${this.baseUrl}/bulk/status`, {
+      ids,
+      is_active: isActive,
+    });
+  }
+
+  listAuditLogs(query: ListQuery = {}): Observable<ApiResponse<PageData<RbacAuditLog>>> {
+    let params = new HttpParams();
+    for (const [key, value] of Object.entries(query)) {
+      if (value !== undefined && value !== null && value !== '') {
+        params = params.set(key, String(value));
+      }
+    }
+    return this.http.get<ApiResponse<PageData<RbacAuditLog>>>(
+      `${environment.apiBaseUrl}/admin/rbac-audit-logs`,
+      { params },
+    );
+  }
 }
 
 @Injectable({ providedIn: 'root' })
@@ -179,15 +237,23 @@ export class PermissionService extends BaseCrudService<Permission> {
     }
     return this.http.get<ApiResponse<Permission[]>>(this.baseUrl, { params });
   }
+
+  setStatus(id: number, isActive: boolean): Observable<ApiResponse<Permission>> {
+    return this.http.patch<ApiResponse<Permission>>(`${this.baseUrl}/${id}/status`, {
+      is_active: isActive,
+    });
+  }
+
+  bulkSetStatus(ids: number[], isActive: boolean): Observable<ApiResponse<RbacBulkResult>> {
+    return this.http.patch<ApiResponse<RbacBulkResult>>(`${this.baseUrl}/bulk/status`, {
+      ids,
+      is_active: isActive,
+    });
+  }
 }
 
 /**
- * Người dùng (ADMIN) — API v0.2 mục 2.3.
- *
- * `create` khai đè kiểu payload: lớp cha dùng `P = AdminUserUpdatePayload` cho
- * mọi thao tác ghi, nhưng POST /users nhận thêm `email` và `password` (tạo tài
- * khoản) — hai trường này KHÔNG có ở PUT. Không tách thì hoặc payload tạo thiếu
- * trường, hoặc payload sửa thừa trường.
+ * Người dùng (ADMIN) — API v0.2 mục 2.3 + V32 (nhiều role, khóa nhanh, bulk PATCH).
  */
 @Injectable({ providedIn: 'root' })
 export class UserService extends BaseCrudService<AdminUser, AdminUserUpdatePayload> {
@@ -199,18 +265,23 @@ export class UserService extends BaseCrudService<AdminUser, AdminUserUpdatePaylo
     return this.http.post<ApiResponse<AdminUser>>(this.baseUrl, payload);
   }
 
-  /**
-   * Đặt lại mật khẩu — Backend sinh mật khẩu TẠM và trả về.
-   *
-   * Vì sao trả mật khẩu thay vì nhận mật khẩu mới từ ADMIN: nếu ADMIN tự đặt
-   * mật khẩu thì ADMIN biết mật khẩu của người khác — không nên trong hệ thống
-   * có phân quyền. Mật khẩu tạm buộc nhân viên đổi ở lần đăng nhập đầu.
-   */
   resetPassword(id: number): Observable<ApiResponse<{ temporary_password: string }>> {
     return this.http.post<ApiResponse<{ temporary_password: string }>>(
       `${this.baseUrl}/${id}/reset-password`,
       {},
     );
+  }
+
+  updateStatus(id: number, status: UserStatus): Observable<ApiResponse<AdminUser>> {
+    return this.http.patch<ApiResponse<AdminUser>>(`${this.baseUrl}/${id}/status`, { status });
+  }
+
+  bulkUpdateStatus(ids: number[], status: UserStatus): Observable<ApiResponse<RbacBulkResult>> {
+    return this.http.patch<ApiResponse<RbacBulkResult>>(`${this.baseUrl}/bulk/status`, { ids, status });
+  }
+
+  bulkAssignRoles(payload: BulkUserRolesPayload): Observable<ApiResponse<RbacBulkResult>> {
+    return this.http.patch<ApiResponse<RbacBulkResult>>(`${this.baseUrl}/bulk/roles`, payload);
   }
 }
 

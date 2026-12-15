@@ -6,6 +6,7 @@ import { ApiResponse, ListQuery, PageData } from '@core/models/api-response.mode
 import { Airline } from '@core/models/airline.model';
 import { NewsCategoryBrief, NewsItem } from '@core/models/fleet-news.model';
 import { Airport, City } from '@core/models/location.model';
+import { PopularRoute } from '@core/models/flight.model';
 import { Promotion } from '@core/models/promotion.model';
 
 /**
@@ -74,6 +75,21 @@ export class PublicPromotionService extends PublicCrudService<Promotion> {
 export class PublicNewsService extends PublicCrudService<NewsItem> {
   constructor() {
     super('public/news');
+  }
+}
+
+/**
+ * Tuyến bay phổ biến cho trang chủ — trả mảng trần (`PopularRoute[]`), giá lấy từ
+ * các chuyến đang mở bán thay vì hardcode ở client.
+ */
+@Injectable({ providedIn: 'root' })
+export class PublicFlightRouteService {
+  private readonly http = inject(HttpClient);
+  private readonly baseUrl = `${environment.apiBaseUrl}/public/flights/popular-routes`;
+
+  list(limit = 4, days = 30): Observable<ApiResponse<PopularRoute[]>> {
+    const params = new HttpParams().set('limit', String(limit)).set('days', String(days));
+    return this.http.get<ApiResponse<PopularRoute[]>>(this.baseUrl, { params });
   }
 }
 

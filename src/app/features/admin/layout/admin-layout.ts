@@ -24,6 +24,7 @@ import { AuthService } from '@core/services/auth.service';
 import { BrandLogo } from '@shared/components/brand-logo/brand-logo';
 import { NotificationBell } from '@shared/components/notification-bell/notification-bell';
 import { ConfirmDialog } from '@shared/components/confirm-dialog/confirm-dialog';
+import { UserAvatar } from '@shared/ui/user-avatar/user-avatar';
 
 interface NavItem {
   id: string;
@@ -57,6 +58,7 @@ interface NavGroup {
     MatTooltipModule,
     BrandLogo,
     NotificationBell,
+    UserAvatar,
   ],
   templateUrl: './admin-layout.html',
   styleUrl: './admin-layout.css',
@@ -227,17 +229,6 @@ export class AdminLayout implements AfterViewInit {
   protected readonly roleCode = computed(() =>
     this.authService.isAdmin() ? 'ADMIN' : 'STAFF',
   );
-
-  protected readonly initials = computed(() => {
-    const name = this.authService.currentUser()?.full_name ?? '';
-    const parts = name.trim().split(/\s+/).filter(Boolean);
-    if (parts.length === 0) {
-      return '?';
-    }
-    const first = parts[0][0] ?? '';
-    const last = parts.length > 1 ? (parts[parts.length - 1][0] ?? '') : '';
-    return (first + last).toUpperCase();
-  });
 
   protected onItemAction(item: NavItem): void {
     this.sidebarOpen.set(false);

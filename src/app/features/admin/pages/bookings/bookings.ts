@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
@@ -77,6 +77,13 @@ const moneyFmt = new Intl.NumberFormat('vi-VN');
           <mat-icon aria-hidden="true">search</mat-icon>
           Tìm
         </app-app-button>
+
+        @if (hasActiveFilters()) {
+          <app-app-button id="abk-clear" variant="ghost" size="sm" (clicked)="clearFilters()">
+            <mat-icon aria-hidden="true">filter_alt_off</mat-icon>
+            Bỏ lọc
+          </app-app-button>
+        }
       </div>
 
       <div class="ab-card">
@@ -354,6 +361,9 @@ export class AdminBookings {
   protected readonly keyword = signal('');
   protected readonly status = signal('');
   protected readonly rows = signal<BookingSummary[]>([]);
+  protected readonly hasActiveFilters = computed(
+    () => this.keyword().trim() !== '' || this.status() !== '',
+  );
 
   protected readonly page = signal(1);
   protected readonly size = signal(20);
@@ -379,6 +389,13 @@ export class AdminBookings {
   }
 
   protected onFilterChange(): void {
+    this.page.set(1);
+    this.load();
+  }
+
+  protected clearFilters(): void {
+    this.keyword.set('');
+    this.status.set('');
     this.page.set(1);
     this.load();
   }
@@ -445,6 +462,7 @@ export class AdminBookings {
   protected statusLabel(s: BookingStatus): string {
     if (s === 'CONFIRMED') return 'Đã xác nhận';
     if (s === 'PENDING_PAYMENT') return 'Chờ thanh toán';
+    if (s === 'DRAFT') return 'Bản nháp';
     if (s === 'CANCELLED') return 'Đã hủy';
     return 'Hết hạn';
   }

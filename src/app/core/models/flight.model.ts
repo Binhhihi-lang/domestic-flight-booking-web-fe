@@ -15,6 +15,19 @@ export type FlightSalesStatus = 'OPEN' | 'CLOSED';
 
 export type FlightSeatStatus = 'AVAILABLE' | 'HOLD' | 'HELD' | 'BOOKED' | 'BLOCKED';
 
+/** Tuyến bay phổ biến ở trang chủ — khớp `PopularRouteResponse` (`GET /api/public/flights/popular-routes`). */
+export interface PopularRoute {
+  departure_airport_code: string;
+  departure_city_name: string;
+  arrival_airport_code: string;
+  arrival_city_name: string;
+  image_url: string | null;
+  lowest_adult_price: number;
+  flight_count: number;
+  airline_count: number;
+  duration_minutes: number | null;
+}
+
 /** Chuyến bay — khớp `FlightResponse` (BE `/api/admin/flights`). */
 export interface FlightRecord {
   id: number;

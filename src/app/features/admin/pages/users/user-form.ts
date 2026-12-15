@@ -4,7 +4,8 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { MatIconModule } from '@angular/material/icon';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { AdminUserCreatePayload, AdminUserUpdatePayload, RoleName } from '@core/models/auth.model';
-import { UserService } from '@core/services/catalog.service';
+import { Role } from '@core/models/rbac.model';
+import { RoleService, UserService } from '@core/services/catalog.service';
 import { AuthService } from '@core/services/auth.service';
 import { AppButton } from '@shared/ui/app-button/app-button';
 import { AppCard } from '@shared/ui/app-card/app-card';
@@ -28,6 +29,7 @@ import { LoadingState } from '@shared/ui/loading-state/loading-state';
 })
 export class UserForm {
   private readonly service = inject(UserService);
+  private readonly roleService = inject(RoleService);
   private readonly authService = inject(AuthService);
   private readonly activatedRoute = inject(ActivatedRoute);
   private readonly router = inject(Router);
@@ -41,13 +43,16 @@ export class UserForm {
   /** Mật khẩu tạm vừa sinh — chỉ hiện sau khi ADMIN bấm Đặt lại. */
   protected readonly tempPassword = signal<string | null>(null);
 
+  /** Danh sách vai trò tải từ catalog (hỗ trợ role tùy biến). */
+  protected readonly availableRoles = signal<Role[]>([]);
+
   protected readonly draft = signal({
     email: '',
     password: '',
     full_name: '',
     phone: '',
     is_active: true,
-    role: 'CUSTOMER' as RoleName,
+    roles: ['CUSTOMER'] as RoleName[],
   });
 
   protected readonly errors = signal<Record<string, string>>({});
@@ -56,6 +61,16 @@ export class UserForm {
   protected readonly isSelf = computed(() => this.userId() === this.authService.currentUser()?.id);
 
   constructor() {
+    this.roleService.listAll().subscribe({
+      next: (res) => this.availableRoles.set(res.data ?? []),
+      error: () =>
+        this.availableRoles.set([
+          { id: 1, name: 'CUSTOMER', description: 'Khách hàng', is_system: true, is_active: true },
+          { id: 2, name: 'STAFF', description: 'Nhân viên vận hành', is_system: true, is_active: true },
+          { id: 3, name: 'ADMIN', description: 'Quản trị hệ thống', is_system: true, is_active: true },
+        ]),
+    });
+
     const id = this.activatedRoute.snapshot.paramMap.get('id');
     if (id) {
       this.isEdit.set(true);
@@ -75,7 +90,7 @@ export class UserForm {
           full_name: u.full_name,
           phone: u.phone ?? '',
           is_active: u.status === 'ACTIVE',
-          role: u.roles[0] ?? 'CUSTOMER',
+          roles: u.roles?.length ? [...u.roles] : ['CUSTOMER'],
         });
         this.loading.set(false);
       },
@@ -97,6 +112,18 @@ export class UserForm {
       delete next[key as string];
       this.errors.set(next);
     }
+  }
+
+  protected hasSelectedRole(roleName: string): boolean {
+    return this.draft().roles.includes(roleName);
+  }
+
+  protected toggleRole(roleName: string): void {
+    const current = this.draft().roles;
+    const next = current.includes(roleName)
+      ? current.filter((r) => r !== roleName)
+      : [...current, roleName];
+    this.setDraft('roles', next);
   }
 
   protected fieldError(key: string): string {
@@ -128,6 +155,9 @@ export class UserForm {
     if (d.phone && !/^0\d{9}$/.test(d.phone.trim())) {
       errors['phone'] = 'Số điện thoại phải gồm 10 số, bắt đầu bằng 0';
     }
+    if (!d.roles.length) {
+      errors['roles'] = 'Phải chọn ít nhất một vai trò';
+    }
 
     this.errors.set(errors);
     return Object.keys(errors).length === 0;
@@ -148,8 +178,7 @@ export class UserForm {
           full_name: d.full_name.trim(),
           phone: d.phone.trim() || null,
           status: d.is_active ? 'ACTIVE' : 'INACTIVE',
-          // DB v0.4: một user một role. API vẫn nhận mảng nên gửi 1 phần tử.
-          roles: [d.role],
+          roles: d.roles,
         } satisfies AdminUserUpdatePayload)
       : this.service.create({
           email: d.email.trim().toLowerCase(),
@@ -157,7 +186,7 @@ export class UserForm {
           full_name: d.full_name.trim(),
           phone: d.phone.trim() || null,
           status: d.is_active ? 'ACTIVE' : 'INACTIVE',
-          roles: [d.role],
+          roles: d.roles,
         } satisfies AdminUserCreatePayload);
 
     request$.subscribe({

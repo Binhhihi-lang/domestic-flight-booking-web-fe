@@ -7,6 +7,7 @@ import { catchError, of } from 'rxjs';
 import { BookingDetail, BookingStatus, ETicketItem } from '@core/models/booking.model';
 import { BookingFlowService } from '@core/services/booking-flow.service';
 import { CheckoutService } from '@core/services/checkout.service';
+import { appliedPromotions } from '@core/utils/applied-promotions';
 import { QrCodeComponent } from '@shared/components/qr-code/qr-code';
 import { formatVnDateTime } from '@core/utils/datetime';
 import { AppAlert } from '@shared/ui/app-alert/app-alert';
@@ -230,6 +231,23 @@ const moneyFmt = new Intl.NumberFormat('vi-VN');
 
           <aside class="bd-card bd-bill">
             <h3>Chi tiết thanh toán</h3>
+            @if (promotionCards().length > 0 || b.applied_voucher) {
+              <div class="bd-applied" data-testid="applied-discounts">
+                <strong><mat-icon>local_offer</mat-icon> Khuyến mãi áp dụng</strong>
+                @for (p of promotionCards(); track p.key) {
+                  <div class="bd-applied__row">
+                    <span>{{ p.code }} · {{ p.name }} <small>({{ p.legLabel }})</small></span>
+                    <b class="tabular">−{{ formatMoney(p.discount) }}</b>
+                  </div>
+                }
+                @if (b.applied_voucher; as av) {
+                  <div class="bd-applied__row">
+                    <span>{{ av.voucher_code }} · {{ av.voucher_name }} <small>(Voucher)</small></span>
+                    <b class="tabular">−{{ formatMoney(av.discount_amount) }}</b>
+                  </div>
+                }
+              </div>
+            }
             <dl class="bd-dl">
               <div>
                 <dt>Tiền vé</dt>
@@ -585,6 +603,36 @@ const moneyFmt = new Intl.NumberFormat('vi-VN');
       font-weight: 700;
       color: var(--color-ink);
     }
+    .bd-applied {
+      margin: 0 0 var(--sp-md);
+      padding: var(--sp-sm) var(--sp-md);
+      border-radius: var(--radius-sm);
+      background: var(--color-success-soft);
+    }
+    .bd-applied > strong {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: var(--sp-xs);
+      font-size: var(--text-caption);
+      color: var(--color-on-success-soft);
+    }
+    .bd-applied > strong mat-icon {
+      font-size: 16px;
+      width: 16px;
+      height: 16px;
+    }
+    .bd-applied__row {
+      display: flex;
+      justify-content: space-between;
+      gap: var(--sp-sm);
+      padding: 2px 0;
+      font-size: var(--text-caption);
+      color: var(--color-on-success-soft);
+    }
+    .bd-applied__row small {
+      opacity: 0.8;
+    }
     .bd-dl {
       margin: 0;
       display: flex;
@@ -802,6 +850,7 @@ export class BookingDetailPage {
   protected readonly loading = signal(true);
   protected readonly error = signal<string | null>(null);
   protected readonly booking = signal<BookingDetail | null>(null);
+  protected readonly promotionCards = computed(() => appliedPromotions(this.booking()?.segments));
   protected readonly tickets = signal<ETicketItem[]>([]);
   protected readonly ticketsLoading = signal(false);
   protected readonly showCancelModal = signal(false);
@@ -1003,6 +1052,7 @@ export class BookingDetailPage {
   protected statusLabel(s: BookingStatus): string {
     if (s === 'CONFIRMED') return 'Đã xác nhận';
     if (s === 'PENDING_PAYMENT') return 'Chờ thanh toán';
+    if (s === 'DRAFT') return 'Bản nháp';
     if (s === 'CANCELLED') return 'Đã hủy';
     return 'Hết hạn';
   }

@@ -1,10 +1,11 @@
-import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { MatIconModule } from '@angular/material/icon';
 import { catchError, of } from 'rxjs';
 import { BookingDetail, ETicketItem } from '@core/models/booking.model';
 import { BookingFlowService } from '@core/services/booking-flow.service';
 import { CheckoutService } from '@core/services/checkout.service';
+import { appliedPromotions } from '@core/utils/applied-promotions';
 import { QrCodeComponent } from '@shared/components/qr-code/qr-code';
 import { environment } from '@env/environment';
 
@@ -36,6 +37,9 @@ export class BookingConfirmation implements OnInit {
   protected readonly tickets = signal<ETicketItem[]>([]);
   protected readonly loading = signal<boolean>(true);
   protected readonly error = signal<string | null>(null);
+
+  /** Khuyến mãi tự động đã áp theo từng chặng — hiển thị mã/tên để khách theo dõi. */
+  protected readonly promotionCards = computed(() => appliedPromotions(this.booking()?.segments));
 
   ngOnInit(): void {
     const q = this.route.snapshot.queryParamMap;

@@ -1,28 +1,70 @@
 /**
- * Role & Permission — API v0.2 mục 2.4, bảng roles/permissions (DB v0.4).
- *
- * Cả hai CHỈ ĐỌC ở MVP: BR-RBAC-03 quy định role cố định (CUSTOMER/STAFF/ADMIN),
- * Permission Matrix v2.0 không định nghĩa quyền tạo/sửa/xóa cho role và permission.
- * Vì vậy không có `...Payload` — không bao giờ gửi lên.
+ * Role, Permission & Audit Log — API quản trị RBAC (V32: multi-role, CRUD role,
+ * khóa role/permission, bulk PATCH, nhật ký phân quyền).
  */
 
-/** Vai trò — chỉ có 3 giá trị, seed sẵn trong DB. */
 export interface Role {
   id: number;
-  name: 'CUSTOMER' | 'STAFF' | 'ADMIN';
+  name: string;
   description: string | null;
+  is_system?: boolean;
+  is_active?: boolean;
 }
 
-/**
- * Quyền — catalog seed sẵn, chỉ đọc.
- *
- * LƯU Ý: API v0.2 mục 2.4 trả và lọc theo `module`, nhưng bảng `permissions`
- * trong DB v0.4 KHÔNG có cột `module` (chỉ có id, permission_key, description).
- * Đã nêu trong phần câu hỏi cho BE — tạm làm theo API vì đó là hợp đồng FE đọc.
- */
 export interface Permission {
   id: number;
   permission_key: string;
   description: string | null;
   module: string | null;
+  is_active?: boolean;
+  is_system?: boolean;
+}
+
+export interface RoleDetail extends Role {
+  user_count: number;
+  permissions: Permission[];
+}
+
+export interface CreateRolePayload {
+  name: string;
+  description?: string | null;
+  permission_ids?: number[];
+}
+
+export interface UpdateRolePayload {
+  name?: string | null;
+  description?: string | null;
+}
+
+/** Kết quả bulk RIÊNG của RBAC: khác hợp đồng bulk master data (`succeeded`/`failed`). */
+export interface RbacBulkResultItem {
+  id: number;
+  success: boolean;
+  message: string;
+}
+
+export interface RbacBulkResult {
+  total: number;
+  success_count: number;
+  failed_count: number;
+  items: RbacBulkResultItem[];
+}
+
+export type BulkRoleMode = 'ADD' | 'REMOVE' | 'REPLACE';
+
+export interface BulkUserRolesPayload {
+  ids: number[];
+  roles: string[];
+  mode?: BulkRoleMode;
+}
+
+export interface RbacAuditLog {
+  id: number;
+  actor_id: number | null;
+  actor_email: string | null;
+  action: string;
+  target_type: string;
+  target_id: number | null;
+  detail: string | null;
+  created_at: string;
 }

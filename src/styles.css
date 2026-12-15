@@ -135,6 +135,55 @@ a {
   padding: 22px 26px 60px;
 }
 
+/* =====================================================================
+   Nút thao tác dạng icon trong bảng.
+   Material icon mặc định là hộp 24x24; nếu chỉ đổi font-size thì icon bị
+   lệch tâm. Đặt khung vuông cố định + inline-flex để icon luôn canh giữa.
+   ===================================================================== */
+.row-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-ink-muted);
+  cursor: pointer;
+  transition:
+    background-color var(--dur-fast) var(--ease),
+    color var(--dur-fast) var(--ease);
+}
+
+.row-action mat-icon {
+  font-size: 18px;
+  width: 18px;
+  height: 18px;
+  line-height: 18px;
+}
+
+.row-action:hover:not(:disabled) {
+  background: var(--color-surface-alt);
+  color: var(--color-ink);
+}
+
+.row-action--primary:hover:not(:disabled) {
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
+}
+
+.row-action--danger:hover:not(:disabled) {
+  background: var(--color-danger-soft);
+  color: var(--color-danger);
+}
+
+.row-action:disabled {
+  opacity: 0.38;
+  cursor: not-allowed;
+}
+
 /* Khối marketing trên trang chủ — cùng bề ngang nhưng không có padding đáy,
    để các khối xếp liền nhau không bị hở khe. */
 .home-sec {
